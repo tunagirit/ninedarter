@@ -1073,3 +1073,49 @@ html.locked .game { touch-action: pan-x pan-y; }
 .paused-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: var(--r-l); background: color-mix(in oklch, var(--surface) 45%, transparent); }
 .paused-item .avatar { width: 32px; height: 32px; font-size: 13px; }
 .paused-item .btn.text { color: inherit; }
+
+/* ===== v1.1.5 — Cricket on tablets and laptops ===== */
+/* team header (free tapping): the member chips pick who gets the marks */
+.cricket .head .tapper-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 100%; }
+.cricket .head .tp { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 34px; padding: 0 12px 0 4px; border: 0; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; background: color-mix(in oklch, var(--on-surface) 8%, transparent); color: inherit; transition: background var(--d-fx), transform 90ms; }
+.cricket .head .tp:active { transform: scale(0.95); }
+.cricket .head .tp .avatar { width: 26px; height: 26px; font-size: 11px; }
+.cricket .head .tp.on { background: var(--primary); color: var(--on-primary); box-shadow: 0 0 0 2px var(--primary-container); }
+/* free-tap panel: live leg stats on top, Single/Double/Triple + undo pinned to the bottom */
+.cricket-board-mode .input-panel { justify-content: flex-start; }
+.board-stats { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 2px; }
+.board-stats .bs-side { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-l); background: var(--surface-container-high); }
+.board-stats .bs-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.board-stats .bs-legs { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.board-stats .bs-legs b { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 7px; margin-left: 4px; border-radius: 12px; background: var(--primary); color: var(--on-primary); }
+.board-stats .bs-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
+.board-stats .bs-nums div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--r-m); background: var(--surface-container); }
+.board-stats .bs-nums span { font-size: 12px; color: var(--on-surface-variant); }
+.board-stats .bs-nums b { font-size: clamp(20px, calc(3 * var(--vh)), 30px); font-weight: 850; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.board-stats .bs-members { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; }
+.board-stats .bs-members span { display: inline-flex; align-items: center; gap: 6px; }
+.board-stats .bs-members .avatar { width: 24px; height: 24px; font-size: 10px; }
+.cricket-board-mode .board-taps { margin-top: auto; }
+/* phones (panel under the board) and short landscape phones: no stats, keep the board big */
+@media (orientation: portrait) and (max-width: 899px), (max-height: 520px) { .board-stats { display: none; } }
+/* bigger team/player headers on large screens */
+@media (min-width: 900px) and (min-height: 600px) {
+  .cricket .head { padding: 12px 8px; gap: 4px; }
+  .cricket .head .avatar { width: 52px; height: 52px; font-size: 20px; }
+  .cricket .head .row .avatar { width: 44px; height: 44px; }
+  .cricket .head .nm { font-size: 16px; font-weight: 700; }
+  .cricket .head .pts { font-size: clamp(30px, calc(4.4 * var(--vh)), 46px); }
+  .cricket .head .legs-won { font-size: 14px; }
+  .cricket .head .tp { height: 38px; font-size: 15px; }
+  .cricket .head .tp .avatar { width: 30px; height: 30px; }
+  .cricket .head .thrower { font-size: 14px; padding: 3px 10px 3px 8px; }
+}
+/* X01 on tablets/laptops: checkout route spans the card in big equal chips; names and details grow with tall cards */
+.players > .pcard .hint { display: grid; grid-template-columns: repeat(var(--hn, 3), minmax(0, 1fr)); gap: clamp(4px, 1.6cqw, 10px); width: 100%; }
+.players > .pcard .hint b { font-size: clamp(18px, min(10cqw, 6cqh), 60px); padding: 0.22em 0.2em; text-align: center; border-radius: 0.45em; }
+.players > .pcard .pname .title-m { font-size: clamp(18px, min(9cqw, 5cqh), 40px); }
+.players > .pcard .pname .avatar { width: clamp(32px, min(12cqw, 8cqh), 72px); height: clamp(32px, min(12cqw, 8cqh), 72px); }
+.players > .pcard .sub { font-size: clamp(12px, min(5.2cqw, 3cqh), 22px); }
+.players > .pcard .visits span { font-size: clamp(12px, min(4.6cqw, 2.8cqh), 20px); padding: 0.25em 0.6em; }
+.players > .pcard .legs .pip { min-width: clamp(28px, min(10cqw, 6cqh), 52px); height: clamp(24px, min(8cqw, 5cqh), 44px); font-size: clamp(13px, min(5cqw, 3cqh), 24px); }
+.players > .pcard .hint b { font-size: clamp(18px, min(12.5cqw, 7cqh), 68px); padding: 0.3em 0.2em; }

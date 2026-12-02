@@ -120,7 +120,7 @@ const tr = {
   // v1.0.8
   'game.inputPad': 'Tuş takımıyla gir', 'game.inputBoard': 'Tahtaya tıklayarak gir', 'game.tapHint': '{name}: işaretlemek için kendi sütunundaki kutulara dokun',
   // v1.0.8a
-  'game.freeTap': 'Serbest', 'game.tapHintTeams': 'Sıra yok: takımın sütunundaki kutuya dokun. İşaretin kime yazılacağını seçmek için takım başlığındaki oyuncuya dokun.', 'game.tapHintFree': 'Sıra yok: işaretlemek için oyuncunun sütunundaki kutuya dokun. Double/Triple seçip dokunursan 2/3 işaret yazar.', 'game.undoneTap': 'Son işaret geri alındı',
+  'game.freeTap': 'Serbest', 'game.tapHintTeams': 'Sıra yok: takımın sütunundaki kutuya dokun. İşaret, takım başlığında seçili oyuncuya yazılır.', 'game.tapHintFree': 'Sıra yok: işaretlemek için oyuncunun sütunundaki kutuya dokun. Double/Triple seçip dokunursan 2/3 işaret yazar.', 'game.undoneTap': 'Son işaret geri alındı',
   // v1.0.9
   'nav.arena': 'Arena', 'arena.tournament': 'Turnuva modu', 'arena.tournament.desc': 'Eleme ve lig usulü turnuvalar düzenle, fikstürü takip et.', 'arena.online': 'Online oyun', 'arena.online.desc': 'Arkadaşlarınla ya da rakiplerle internet üzerinden oyna.', 'arena.soon': 'Yakında geliyor', 'arena.soonSnack': '{name} yakında geliyor',
   // v1.1.0
@@ -137,6 +137,8 @@ const tr = {
   'start.singleBull': 'Single Bull', 'start.edit': 'Düzenle', 'start.tapToMove': 'Yeni yere dokun',
   // v1.1.4
   'game.pausedSaved': 'Maç kaydedildi, ana ekrandan devam edebilirsin', 'home.resumeMany': 'Devam eden maçlar', 'home.justNow': 'az önce', 'home.minAgo': '{n} dk önce', 'home.hourAgo': '{n} sa önce', 'home.running': 'Şu an açık', 'home.visitsN': '{n} tur', 'gs.keepAwake': 'Ekranı açık tut', 'gs.keepAwakeSub': 'Maç sırasında ekran kararmaz', 'gs.keepAwakeNo': 'Bu tarayıcı desteklemiyor; telefonun otomatik kilit süresini uzatabilirsin',
+  // v1.1.5
+  'game.marksTo': 'İşaret kime yazılsın', 'game.legStats': 'Leg {n} durumu', 'game.closed': 'Kapalı',
 };
 
 const en = {
@@ -259,7 +261,7 @@ const en = {
   // v1.0.8
   'game.inputPad': 'Enter with the keypad', 'game.inputBoard': 'Tap the scoreboard', 'game.tapHint': '{name}: tap the boxes in your column to add marks',
   // v1.0.8a
-  'game.freeTap': 'Free', 'game.tapHintTeams': 'No turns: tap a box in the team column. Tap a player in the team header to choose who gets the marks.', 'game.tapHintFree': 'No turns: tap a box in a player\'s column to add a mark. Pick Double/Triple first to add 2/3 marks.', 'game.undoneTap': 'Last mark undone',
+  'game.freeTap': 'Free', 'game.tapHintTeams': 'No turns: tap a box in the team column. Marks go to the player selected in the team header.', 'game.tapHintFree': 'No turns: tap a box in a player\'s column to add a mark. Pick Double/Triple first to add 2/3 marks.', 'game.undoneTap': 'Last mark undone',
   // v1.0.9
   'nav.arena': 'Arena', 'arena.tournament': 'Tournament mode', 'arena.tournament.desc': 'Run knockout and league tournaments and follow the fixtures.', 'arena.online': 'Online play', 'arena.online.desc': 'Play friends or opponents over the internet.', 'arena.soon': 'Coming soon', 'arena.soonSnack': '{name} is coming soon',
   // v1.1.0
@@ -276,6 +278,8 @@ const en = {
   'start.singleBull': 'Single Bull', 'start.edit': 'Edit', 'start.tapToMove': 'Tap the new spot',
   // v1.1.4
   'game.pausedSaved': 'Match saved – continue it from the home screen', 'home.resumeMany': 'Unfinished matches', 'home.justNow': 'just now', 'home.minAgo': '{n} min ago', 'home.hourAgo': '{n} h ago', 'home.running': 'Open now', 'home.visitsN': '{n} visits', 'gs.keepAwake': 'Keep screen on', 'gs.keepAwakeSub': 'The screen stays on during a match', 'gs.keepAwakeNo': 'Not supported by this browser; you can lengthen the phone\'s auto-lock time',
+  // v1.1.5
+  'game.marksTo': 'Who gets the marks', 'game.legStats': 'Leg {n} so far', 'game.closed': 'Closed',
 };
 
 const DICTS = { tr, en };
