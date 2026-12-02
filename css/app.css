@@ -1123,3 +1123,4 @@ html.locked .game { touch-action: pan-x pan-y; }
 /* ===== v1.1.5a — free tapping has no turns: the selected member is only outlined, nothing glows ===== */
 .cricket .head .tp.on { background: var(--secondary-container); color: var(--on-secondary-container); box-shadow: inset 0 0 0 2px var(--outline); }
 .cricket-board-mode .cricket .head, .cricket-board-mode .cricket .head.activecol { box-shadow: none; }
+.board-free { grid-template-columns: minmax(0, 1fr); } /* v1.1.5b: one undo button (top bar) */

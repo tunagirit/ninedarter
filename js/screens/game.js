@@ -68,6 +68,7 @@ function gameSettingsDialog(a, menu) {
           <span class="body-s muted">${t(callerLevel === 'big' ? 'gs.callBigSub' : callerLevel === 'off' ? 'gs.callOffSub' : 'gs.callAllSub')}</span></div>
         ${menu.kind === 'x01' && html`<div class="field"><span class="label-l"><${Icon} n="dialpad" size=${18} /> ${t('game.inputMode')}</span>
           <${Seg} value=${s.inputMode} onChange=${(v) => set('inputMode', v)} options=${[{ value: 'keypad', label: t('settings.keypad') }, { value: 'darts', label: t('settings.perDart') }]} /></div>`}
+        ${menu.kind === 'cricket' && !menu.canBoard && hasBots && html`<div class="body-s muted"><${Icon} n="info" size=${16} /> ${t('gs.boardNoBots')}</div>`}
         ${menu.kind === 'cricket' && menu.canBoard && html`<div class="field"><span class="label-l"><${Icon} n="touch_app" size=${18} /> ${t('game.inputMode')}</span>
           <${Seg} value=${s.cricketInput === 'board' ? 'board' : 'darts'} onChange=${(v) => set('cricketInput', v)} options=${[{ value: 'darts', label: t('gs.inputPad') }, { value: 'board', label: t('gs.inputBoard') }]} /></div>`}
         <div class="list">
@@ -375,10 +376,12 @@ function CricketGame({ a }) {
   const bullOff = (v) => { if (isBot || locked) return; haptic(12); lock(() => afterPush(a, pushAction({ bull: v })), 120); };
   // v1.0.8: "board" input = tap the marks straight onto the scoreboard (numbers in the middle, players left/right)
   const set = useStore().settings;
-  const canBoard = s.mode !== 'fullboard';
+  // v1.1.5b: tapping the board is always free (no turns), so it is offered only without bots (bots need turns)
+  const hasBots = config.players.some((p) => p.bot);
+  const canBoard = s.mode !== 'fullboard' && !hasBots;
   const boardMode = canBoard && set.cricketInput === 'board';
   // no bots -> free tapping without turns; with bots -> tap your marks on your turn, then Enter
-  const freeTap = boardMode && !config.players.some((p) => p.bot);
+  const freeTap = boardMode;
   // teams (free tapping): who gets the marks of each side, for the stats; tap a member avatar to switch
   const [tapper, setTapper] = useState(() => s.sides.map(() => 0));
   const pendRef = useRef(pending); pendRef.current = pending;
@@ -463,14 +466,6 @@ function CricketGame({ a }) {
             <button class="b" onClick=${() => bullOff(25)}>Bull</button>
             <button class="b red" onClick=${() => bullOff(50)}>${t('game.redBull')}</button>
           </div>`
-        : boardMode && !freeTap ? html`
-        <div class="board-taps">${pending.length ? pending.map((d) => html`<span class="tapchip">${label(d)}</span>`) : html`<span class="body-s muted">${t('game.tapHint', { name: pl.name })}</span>`}</div>
-        <${Seg} value=${mult} onChange=${setMult} options=${[{ value: 1, label: t('game.single') }, { value: 2, label: t('game.double') }, { value: 3, label: t('game.treble') }]} />
-        <div class="dartpad board-pad">
-          <button class="alt" onClick=${() => setPending(pending.slice(0, -1))} disabled=${!pending.length}><${Icon} n="backspace" /></button>
-          <button class=${'go' + (pending.length ? '' : ' miss')} onClick=${submitBoard}>
-            <${Icon} n=${pending.length ? 'keyboard_return' : 'block'} /> ${pending.length ? t('game.enter') : t('game.missTurn')}</button>
-        </div>`
         : boardMode ? html`
         <div class="board-stats">
           <div class="label-l">${t('game.legStats', { n: s.leg })}</div>
@@ -491,7 +486,6 @@ function CricketGame({ a }) {
         <div class="board-taps"><span class="body-s muted">${t(isTeamGame(config) ? 'game.tapHintTeams' : 'game.tapHintFree')}</span></div>
         <div class="board-free">
           <${Seg} value=${mult} onChange=${setMult} options=${[{ value: 1, label: t('game.single') }, { value: 2, label: t('game.double') }, { value: 3, label: t('game.treble') }]} />
-          <button class="key alt board-undo" onClick=${() => { haptic(15); if (undo()) snack(t('game.undoneTap')); }} disabled=${!a.actions.length} aria-label=${t('game.undo')}><${Icon} n="undo" /></button>
         </div>`
         : html`
         <${DartSlots} darts=${pending} labels=${label} />
