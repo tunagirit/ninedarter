@@ -81,7 +81,7 @@ export function Settings() {
       <${Row} icon="lightbulb" title=${t('settings.hints')} sub=${t('settings.hintsSub')}><${Switch} checked=${s.hints} onChange=${(v) => set('hints', v)} label=${t('settings.hints')} /><//>
       <${Row} icon="ads_click" title=${t('settings.askDoubles')} sub=${t('settings.askDoublesSub')}><${Switch} checked=${s.askDoubles} onChange=${(v) => set('askDoubles', v)} label=${t('settings.askDoubles')} /><//>
       <div class="setting" style="flex-wrap:wrap"><${Icon} n="dialpad" /><div class="grow title-s">${t('settings.input')}</div>
-        <${Seg} size="s" value=${s.inputMode} onChange=${(v) => set('inputMode', v)} options=${[{ value: 'keypad', label: t('settings.keypad') }, { value: 'darts', label: t('settings.perDart') }]} /></div>
+        <${Seg} size="s" value=${s.inputMode} onChange=${(v) => set('inputMode', v)} options=${[{ value: 'keypad', label: t('settings.keypad') }, { value: 'darts', label: t('settings.perDart') }, { value: 'keyboard', label: t('settings.keyboard') }]} /></div>
       <div class="setting" style="flex-wrap:wrap"><${Icon} n="speed" /><div class="grow title-s">${t('settings.botSpeed')}</div>
         <${Seg} size="s" value=${s.botSpeed} onChange=${(v) => set('botSpeed', v)} options=${[{ value: 1600, label: t('settings.slow') }, { value: 900, label: t('settings.normal') }, { value: 300, label: t('settings.fast') }]} /></div>
     </div>
@@ -99,7 +99,7 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.1.5b · ${t('settings.about')}</span>
+      <span class="body-m muted">v1.1.6 · ${t('settings.about')}</span>
       <a class="btn text s" href="https://github.com/tunagirit/ninedarter" id="gh-link" target="_blank" rel="noopener"><${Icon} n="code" />GitHub</a>
     </div>
   </div>`;

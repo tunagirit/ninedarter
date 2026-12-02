@@ -67,7 +67,7 @@ function gameSettingsDialog(a, menu) {
             options=${[{ value: 'all', label: t('gs.callAll') }, { value: 'big', label: t('gs.callBig') }, { value: 'off', label: t('gs.callOff') }]} />
           <span class="body-s muted">${t(callerLevel === 'big' ? 'gs.callBigSub' : callerLevel === 'off' ? 'gs.callOffSub' : 'gs.callAllSub')}</span></div>
         ${menu.kind === 'x01' && html`<div class="field"><span class="label-l"><${Icon} n="dialpad" size=${18} /> ${t('game.inputMode')}</span>
-          <${Seg} value=${s.inputMode} onChange=${(v) => set('inputMode', v)} options=${[{ value: 'keypad', label: t('settings.keypad') }, { value: 'darts', label: t('settings.perDart') }]} /></div>`}
+          <${Seg} value=${s.inputMode} onChange=${(v) => set('inputMode', v)} options=${[{ value: 'keypad', label: t('settings.keypad') }, { value: 'darts', label: t('settings.perDart') }, { value: 'keyboard', label: t('settings.keyboard') }]} /></div>`}
         ${menu.kind === 'cricket' && !menu.canBoard && hasBots && html`<div class="body-s muted"><${Icon} n="info" size=${16} /> ${t('gs.boardNoBots')}</div>`}
         ${menu.kind === 'cricket' && menu.canBoard && html`<div class="field"><span class="label-l"><${Icon} n="touch_app" size=${18} /> ${t('game.inputMode')}</span>
           <${Seg} value=${s.cricketInput === 'board' ? 'board' : 'darts'} onChange=${(v) => set('cricketInput', v)} options=${[{ value: 'darts', label: t('gs.inputPad') }, { value: 'board', label: t('gs.inputBoard') }]} /></div>`}
@@ -227,12 +227,24 @@ function X01Game({ a }) {
     setEntry(next);
   };
 
+  // v1.1.6 keyboard mode: type the score with the device keyboard; never more than 180
+  const kbRef = useRef(null);
+  const entryRef = useRef(entry); entryRef.current = entry; // last accepted value, also between quick keystrokes
+  const onKbInput = (e) => {
+    const v = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+    if (+v > 180) { e.target.value = entryRef.current; return fail(); }
+    if (v !== e.target.value) e.target.value = v;
+    entryRef.current = v;
+    setEntry(v);
+  };
+  useEffect(() => { if (mode === 'keyboard' && !isBot && !document.querySelector('.scrim')) kbRef.current?.focus(); }, [mode, a.actions.length, isBot]);
   // keyboard input
   const okRef = useRef(ok); okRef.current = ok;
   const pressRef = useRef(press); pressRef.current = press;
   useEffect(() => {
     const onKey = (e) => {
-      if (document.querySelector('.scrim') || mode !== 'keypad') return;
+      if (document.querySelector('.scrim') || (mode !== 'keypad' && mode !== 'keyboard')) return;
+      if (e.target?.closest?.('.kb-bar')) return; // the keyboard-mode field handles its own typing
       if (/^[0-9]$/.test(e.key)) pressRef.current(e.key);
       else if (e.key === 'Backspace') pressRef.current('del');
       else if (e.key === 'Enter') okRef.current();
@@ -291,7 +303,14 @@ function X01Game({ a }) {
             <button class="alt" onClick=${() => bullOff(0)}>${t('game.bullMiss')}</button>
             <button class="b" onClick=${() => bullOff(25)}>Bull</button>
             <button class="b red" onClick=${() => bullOff(50)}>${t('game.redBull')}</button>
-          </div>`) : mode === 'keypad' ? html`
+          </div>`) : mode === 'keyboard' ? html`
+          <div class="quick">${[26, 45, 60, 81, 100, 140, 180].map((q) => html`<button disabled=${isBot || q > before} onClick=${() => { if (!isBot && !locked) ok(q); }}>${q}</button>`)}</div>
+          <form class="kb-bar" onSubmit=${(e) => { e.preventDefault(); ok(); }}>
+            <input ref=${kbRef} id="kb-score" class=${'kb-input' + (err ? ' err' : '')} type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" maxlength="3"
+              placeholder=${t('game.typeScore')} aria-label=${t('game.typeScore')} value=${entry} disabled=${isBot} onInput=${onKbInput} />
+            ${entry !== '' && before - +entry >= 0 && html`<span class="kb-rest">→ ${before - +entry}</span>`}
+            <button type="submit" class="key ok kb-ok" disabled=${isBot} aria-label="OK">${entry === '' ? html`<span class="label-l">${t('game.noScore')}</span>` : html`<${Icon} n="check" size=${28} />`}</button>
+          </form>` : mode === 'keypad' ? html`
           <div class="entry"><span class=${'value' + (entry === '' ? ' placeholder' : '') + (err ? ' err' : '')}>${entry === '' ? t('game.enterScore') : entry}</span>
             ${entry !== '' && before - +entry >= 0 && html`<span class="body-m muted">→ ${before - +entry}</span>`}
           </div>

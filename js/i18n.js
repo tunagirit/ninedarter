@@ -139,6 +139,8 @@ const tr = {
   'game.pausedSaved': 'Maç kaydedildi, ana ekrandan devam edebilirsin', 'home.resumeMany': 'Devam eden maçlar', 'home.justNow': 'az önce', 'home.minAgo': '{n} dk önce', 'home.hourAgo': '{n} sa önce', 'home.running': 'Şu an açık', 'home.visitsN': '{n} tur', 'gs.keepAwake': 'Ekranı açık tut', 'gs.keepAwakeSub': 'Maç sırasında ekran kararmaz', 'gs.keepAwakeNo': 'Bu tarayıcı desteklemiyor; telefonun otomatik kilit süresini uzatabilirsin',
   // v1.1.5
   'game.marksTo': 'İşaret kime yazılsın', 'gs.boardNoBots': 'Tahtaya tıklama sırasız çalışır, bu yüzden yalnızca botsuz maçlarda kullanılabilir.', 'game.legStats': 'Leg {n} durumu', 'game.closed': 'Kapalı',
+  // v1.1.6
+  'settings.keyboard': 'Klavye', 'game.typeScore': 'Skoru yaz',
 };
 
 const en = {
@@ -280,6 +282,8 @@ const en = {
   'game.pausedSaved': 'Match saved – continue it from the home screen', 'home.resumeMany': 'Unfinished matches', 'home.justNow': 'just now', 'home.minAgo': '{n} min ago', 'home.hourAgo': '{n} h ago', 'home.running': 'Open now', 'home.visitsN': '{n} visits', 'gs.keepAwake': 'Keep screen on', 'gs.keepAwakeSub': 'The screen stays on during a match', 'gs.keepAwakeNo': 'Not supported by this browser; you can lengthen the phone\'s auto-lock time',
   // v1.1.5
   'game.marksTo': 'Who gets the marks', 'gs.boardNoBots': 'Tapping the board has no turns, so it is only available in matches without bots.', 'game.legStats': 'Leg {n} so far', 'game.closed': 'Closed',
+  // v1.1.6
+  'settings.keyboard': 'Keyboard', 'game.typeScore': 'Type the score',
 };
 
 const DICTS = { tr, en };
