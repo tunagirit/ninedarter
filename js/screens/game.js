@@ -158,11 +158,11 @@ function SideHead({ config, side, s, activeSide }) {
   const members = s.sides[side].map((i) => ({ i, p: config.players[i] }));
   if (!isTeamGame(config)) {
     const p = members[0].p;
-    return html`<${Avatar} p=${p} spin=${activeSide && p.bot} /><span class="title-m grow ellipsis">${p.name}</span>`;
+    return html`<${Avatar} p=${p} spin=${activeSide && p.bot} round=${!activeSide} /><span class="title-m grow ellipsis">${p.name}</span>`;
   }
   return html`<div class="grow" style="min-width:0">
     <div class="label-l">${sideName(config, side)}</div>
-    <div class="team-members">${members.map(({ i, p }) => html`<span class=${'tm' + (activeSide && i === s.current ? ' on' : '')}><${Avatar} p=${p} spin=${activeSide && i === s.current && p.bot} /><span class="ellipsis">${p.name}</span></span>`)}</div>
+    <div class="team-members">${members.map(({ i, p }) => html`<span class=${'tm' + (activeSide && i === s.current ? ' on' : '')}><${Avatar} p=${p} spin=${activeSide && i === s.current && p.bot} round=${!(activeSide && i === s.current)} /><span class="ellipsis">${p.name}</span></span>`)}</div>
   </div>`;
 }
 
@@ -436,9 +436,9 @@ function CricketGame({ a }) {
         <div class="crow headrow" style=${`grid-template-columns:${cols}`}>
           ${!mirror && corner}
           ${s.sides.map((members, i) => html`${mirror && i === 1 && corner}<div class=${'cell head' + (i === side && !freeTap ? ' activecol' : '')}>${i === side && !freeTap && !s.finished && html`<span class="turn-dot"></span>`}
-            ${freeTap && isTeamGame(config) ? html`<div class="tapper-pick" role="radiogroup" aria-label=${t('game.marksTo')}>${members.map((pi, k) => html`<button type="button" role="radio" aria-checked=${k === tapper[i] % members.length} class=${'tp' + (k === tapper[i] % members.length ? ' on' : '')} onClick=${() => { haptic(8); setTapper(tapper.map((v, j) => (j === i ? k : v))); }}><${Avatar} p=${config.players[pi]} /><span class="ellipsis">${config.players[pi].name}</span></button>`)}</div>`
-              : isTeamGame(config) ? html`<div class="row" style="gap:2px;justify-content:center">${members.map((pi, k) => html`<span class=${'tav' + ((freeTap ? k === tapper[i] % members.length : pi === cur && i === side) ? ' on' : '') + (freeTap ? ' pick' : '')} title=${freeTap ? config.players[pi].name : null} onClick=${freeTap ? () => { haptic(8); setTapper(tapper.map((v, j) => (j === i ? k : v))); } : null}><${Avatar} p=${config.players[pi]} spin=${pi === cur && config.players[pi].bot} /></span>`)}</div>`
-              : html`<${Avatar} p=${config.players[members[0]]} spin=${i === side && config.players[members[0]].bot} />`}
+            ${freeTap && isTeamGame(config) ? html`<div class="tapper-pick" role="radiogroup" aria-label=${t('game.marksTo')}>${members.map((pi, k) => html`<button type="button" role="radio" aria-checked=${k === tapper[i] % members.length} class=${'tp' + (k === tapper[i] % members.length ? ' on' : '')} onClick=${() => { haptic(8); setTapper(tapper.map((v, j) => (j === i ? k : v))); }}><${Avatar} p=${config.players[pi]} round /><span class="ellipsis">${config.players[pi].name}</span></button>`)}</div>`
+              : isTeamGame(config) ? html`<div class="row" style="gap:2px;justify-content:center">${members.map((pi, k) => html`<span class=${'tav' + ((freeTap ? k === tapper[i] % members.length : pi === cur && i === side) ? ' on' : '') + (freeTap ? ' pick' : '')} title=${freeTap ? config.players[pi].name : null} onClick=${freeTap ? () => { haptic(8); setTapper(tapper.map((v, j) => (j === i ? k : v))); } : null}><${Avatar} p=${config.players[pi]} spin=${pi === cur && config.players[pi].bot} round=${!(pi === cur && i === side)} /></span>`)}</div>`
+              : html`<${Avatar} p=${config.players[members[0]]} spin=${i === side && config.players[members[0]].bot} round=${freeTap || i !== side} />`}
             <span class="nm">${sideName(config, i)}</span>
             ${i === side && !freeTap && !s.finished && html`<span class="thrower"><${Icon} n="sports_score" size=${14} /><span class="ellipsis">${pl.name}</span></span>`}
             ${bo ? html`<span class="pts bo">${i in bo.throws ? bullValLabel(bo.throws[i]) : bo.order.includes(i) ? '…' : '–'}</span>`
@@ -484,7 +484,7 @@ function CricketGame({ a }) {
                 <div><span>${t('stats.marks')}</span><b>${legMarks}</b></div>
                 <div><span>${t('game.closed')}</span><b>${closed}/${targets.length}</b></div>
               </div>
-              ${members.length > 1 && html`<div class="bs-members">${members.map((pi) => html`<span><${Avatar} p=${config.players[pi]} />${config.players[pi].name} <b>${s.visits.filter((v) => v.p === pi).reduce((a, v) => a + v.marks, 0)}</b></span>`)}</div>`}
+              ${members.length > 1 && html`<div class="bs-members">${members.map((pi) => html`<span><${Avatar} p=${config.players[pi]} round />${config.players[pi].name} <b>${s.visits.filter((v) => v.p === pi).reduce((a, v) => a + v.marks, 0)}</b></span>`)}</div>`}
             </div>`;
           })}
         </div>
@@ -517,7 +517,7 @@ function targetLabel(n, mode) {
 
 function PlayersProgress({ players, cur, value, max, right }) {
   return html`<div class="stack s">${players.map((p, i) => html`<div class=${'pcard' + (i === cur ? ' active' : '')} style="padding:12px 16px" key=${p.id}>
-    <div class="pname"><${Avatar} p=${p} /><span class="title-m grow">${p.name}</span><span class="title-l num">${right(i)}</span></div>
+    <div class="pname"><${Avatar} p=${p} round=${i !== cur} /><span class="title-m grow">${p.name}</span><span class="title-l num">${right(i)}</span></div>
     <${Wavy} value=${value(i)} max=${max} />
   </div>`)}</div>`;
 }

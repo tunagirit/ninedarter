@@ -10,6 +10,7 @@ export const Icon = ({ n, fill, size, cls = '' }) =>
 const SHAPE_DEF = { cookie: [9, 0.075], flower: [8, 0.13], clover: [4, 0.2], sunny: [8, 0.09], burst: [12, 0.065], pill: [2, 0.12], gem: [5, 0.1], puffy: [6, 0.09], circle: [1, 0] };
 const pathCache = {};
 export function shapePath(name = 'cookie') {
+  if (name === 'circle') return 'M50 0A50 50 0 1 1 50 100A50 50 0 1 1 50 0Z'; // v1.1.5a: in games, players who are not throwing
   if (pathCache[name]) return pathCache[name];
   const [k, a] = SHAPE_DEF[name] || SHAPE_DEF.cookie;
   const r0 = 50 / (1 + a);
@@ -26,10 +27,11 @@ export function shapePath(name = 'cookie') {
 export const Shape = ({ name, cls = '', style = '' }) =>
   html`<svg class=${cls} style=${style} viewBox="0 0 100 100" aria-hidden="true"><path d=${shapePath(name)} fill="currentColor" /></svg>`;
 
-export function Avatar({ p, size = '', spin = false }) {
+/** round: show a plain circle instead of the player's shape (in games: not their turn). */
+export function Avatar({ p, size = '', spin = false, round = false }) {
   if (!p) return null;
   const letter = p.bot ? '' : (p.name || '?').trim().charAt(0).toUpperCase();
-  const shape = p.shape || 'cookie';
+  const shape = round ? 'circle' : p.shape || 'cookie';
   const gs = getState();
   const isMe = !p.bot && (p.kind === 'me' || p.id === gs.profile?.localId);
   const photo = p.photo || (isMe ? gs.account?.avatar || gs.profile?.photo : null);
