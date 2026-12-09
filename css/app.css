@@ -2,7 +2,7 @@
 
 /* ---------- Color tokens (seeded from --h, generated in OKLCH) ---------- */
 :root {
-  --h: 285;
+  --h: 50; /* v1.1.7: orange is the default theme colour */
   /* viewport units that stay true under the Display size zoom (html { zoom }) */
   --zoom: 1; --vh: calc(1dvh / var(--zoom)); --vw: calc(1vw / var(--zoom));
   --h3: calc(var(--h) + 70);
@@ -1134,3 +1134,30 @@ html.locked .game { touch-action: pan-x pan-y; }
 .kb-rest { font-size: clamp(16px, calc(2.4 * var(--vh)), 22px); font-weight: 700; color: var(--on-surface-variant); white-space: nowrap; }
 .kb-bar .kb-ok { height: clamp(52px, calc(8 * var(--vh)), 76px); min-width: clamp(96px, 18vw, 140px); flex: none; border-radius: var(--r-xl); }
 .input-panel:has(.kb-bar) .quick button { height: clamp(48px, calc(8 * var(--vh)), 72px); font-size: clamp(18px, calc(2.8 * var(--vh)), 26px); }
+
+/* ===== v1.1.7 — launch animation ===== */
+#splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: var(--surface); transition: opacity 0.45s ease, visibility 0.45s; }
+#splash.out { opacity: 0; visibility: hidden; }
+#splash .sp-stage { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+#splash .sp-board { width: min(46vw, 46vh, 240px); height: auto; overflow: visible; }
+#splash .sp-cookie { fill: var(--primary-container); }
+#splash .sp-ring { fill: var(--primary); }
+#splash .sp-bull { fill: var(--on-surface); }
+#splash .sp-flight { fill: var(--primary); stroke: var(--surface); stroke-width: 5; stroke-linejoin: round; }
+#splash .sp-word { font-family: var(--font); font-size: clamp(30px, 8vw, 44px); font-weight: 850; letter-spacing: -0.02em; color: var(--on-surface); opacity: 0; }
+#splash .sp-accent { color: var(--primary); }
+#splash .sp-dart { opacity: 0; }
+#splash.play .sp-board { animation: sp-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both, sp-thud 0.16s ease-out 0.62s, sp-thud 0.16s ease-out 0.92s, sp-thud 0.16s ease-out 1.22s; transform-origin: 50% 50%; }
+#splash.play .sp-dart { animation: sp-fly 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+#splash.play .d1 { animation-delay: 0.30s; }
+#splash.play .d2 { animation-delay: 0.60s; }
+#splash.play .d3 { animation-delay: 0.90s; }
+#splash.play .sp-word { animation: sp-word 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 1.25s both; }
+@keyframes sp-pop { from { transform: scale(0.4) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes sp-thud { 40% { transform: scale(0.965) rotate(0.6deg); } }
+@keyframes sp-fly { 0% { opacity: 0; transform: translate(240px, -240px) scale(1.5); } 30% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes sp-word { from { opacity: 0; transform: translateY(14px); letter-spacing: 0.2em; } to { opacity: 1; transform: none; letter-spacing: -0.02em; } }
+@media (prefers-reduced-motion: reduce) { #splash.play .sp-board, #splash.play .sp-dart, #splash.play .sp-word { animation: none; opacity: 1; } }
+#splash .sp-board { width: min(62vw, 42vh, 300px); }
+#splash .sp-dart { color: var(--primary); }
+#splash .sp-flight { fill: currentColor; stroke: var(--surface); }

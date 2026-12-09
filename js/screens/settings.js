@@ -6,7 +6,7 @@ import { availableVoices, speak } from '../voice.js';
 import { TopBar } from './common.js';
 import { OfflinePlayers } from './players.js';
 
-const HUES = [285, 320, 350, 25, 60, 110, 150, 180, 220, 250];
+const HUES = [50, 25, 350, 320, 285, 250, 220, 180, 150, 95];
 
 const Row = ({ icon, title, sub, children }) => html`<div class="setting">
   <${Icon} n=${icon} /><div class="grow"><div class="title-s">${title}</div>${sub && html`<div class="body-s muted">${sub}</div>`}</div>${children}
@@ -99,7 +99,7 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.1.6 · ${t('settings.about')}</span>
+      <span class="body-m muted">v1.1.7 · ${t('settings.about')}</span>
       <a class="btn text s" href="https://github.com/tunagirit/ninedarter" id="gh-link" target="_blank" rel="noopener"><${Icon} n="code" />GitHub</a>
     </div>
   </div>`;

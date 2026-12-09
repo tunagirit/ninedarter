@@ -5,14 +5,14 @@ import { uid } from './darts.js';
 const KEY = 'ninedarter:v1';
 
 const defaults = () => ({
-  version: 2,
+  version: 3,
   settings: {
-    theme: 'system', hue: 285,
+    theme: 'system', hue: 50,
     lang: (navigator.language || 'en').toLowerCase().startsWith('tr') ? 'tr' : 'en',
     caller: true, callerVoice: '', vibrate: true, askDoubles: true, hints: true, inputMode: 'keypad', botSpeed: 900, uiScale: 'medium',
   },
   // the person using this device ("me"); linked to an account after sign-in
-  profile: { localId: uid(), name: '', photo: null, hue: 285, shape: 'cookie', linked: false },
+  profile: { localId: uid(), name: '', photo: null, hue: 50, shape: 'cookie', linked: false },
   players: [], // offline player database
   matches: [],
   active: null,
@@ -36,6 +36,8 @@ function load() {
 let state = load();
 // v1.0.2: start with an empty offline player list (older builds left stale local players behind)
 if ((state.version || 1) < 2) { state = { ...state, version: 2, players: [], lastSetup: {} }; }
+// v1.1.7: orange becomes the default colour; players who never changed the old purple default get orange too
+if ((state.version || 1) < 3) { state = { ...state, version: 3, settings: { ...state.settings, hue: state.settings.hue === 285 ? 50 : state.settings.hue }, profile: { ...state.profile, hue: state.profile?.hue === 285 ? 50 : state.profile?.hue ?? 50 } }; }
 try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
 
 /** The local user as a game participant. */
