@@ -111,7 +111,7 @@ const tr = {
   'start.title': 'Kim başlayacak?', 'start.sub': 'Her takımdan en üstteki oyuncu atar.', 'start.bull': 'Bull\'a en yakın', 'start.bullSub': 'Herkes bull\'a bir ok atar, düştüğü yer tahtada işaretlenir',
   'start.coin': 'Yazı tura', 'start.coinSub': 'Profil fotoğraflı para çevrilir', 'start.order': 'Listedeki sırayla', 'start.orderSub': '{name} başlar',
   'start.tossing': 'Para havada…', 'start.starts': '{name} başlıyor!', 'start.again': 'Tekrar at', 'start.boardLabel': 'Dart tahtası', 'start.tapBoard': 'Tahtaya dokun',
-  'start.holdHint': 'Atanı değiştirmek için basılı tut', 'start.pickThrower': '{side} için kim atıyor?', 'start.throwFor': '{name}: dartın düştüğü yere dokun', 'start.tie': 'Mesafeler eşit – tekrar atın',
+  'start.holdHint': 'Atanı değiştirmek için oyuncuya, yakınlaştırmak için tahtaya basılı tut', 'start.pickThrower': '{side} için kim atıyor?', 'start.throwFor': '{name}: dartın düştüğü yere dokun', 'start.tie': 'Mesafeler eşit – tekrar atın',
   'start.throwAgain': 'Tekrar at', 'start.reset': 'Sıfırla',
   'setup.teamFirst': 'İlk atan', 'setup.prevTeam': 'Soldaki takıma taşı', 'setup.nextTeam': 'Sağdaki takıma taşı', 'setup.teamEmpty': 'Boş – oyuncuyu oklarla buraya taşı',
   'setup.teamHint': 'Oyuncuları ‹ › oklarıyla takımlar arasında taşı. Takımın en üstteki oyuncusu ilk atar.',
@@ -134,7 +134,7 @@ const tr = {
   // v1.1.2
   'profile.pickCountry': 'Uyruk seç', 'profile.country': 'Uyruk', 'profile.countrySearch': 'Ülke ara', 'profile.countryNone': 'Uyruk gösterme', 'profile.countryNoMatch': 'Eşleşen ülke yok', 'profile.countrySaved': 'Uyruk: {name}', 'profile.countryCleared': 'Uyruk kaldırıldı', 'profile.countryCloudErr': 'Uyruk bu cihazda kaydedildi ama hesaba yüklenemedi',
   // v1.1.3b
-  'start.singleBull': 'Single Bull', 'start.edit': 'Düzenle', 'start.tapToMove': 'Yeni yere dokun',
+  'start.zoomHint': 'Yakınlaştırmak için tahtaya basılı tut, kaydırıp bırak', 'start.singleBull': 'Single Bull', 'start.edit': 'Düzenle', 'start.tapToMove': 'Yeni yere dokun',
   // v1.1.4
   'game.pausedSaved': 'Maç kaydedildi, ana ekrandan devam edebilirsin', 'home.resumeMany': 'Devam eden maçlar', 'home.justNow': 'az önce', 'home.minAgo': '{n} dk önce', 'home.hourAgo': '{n} sa önce', 'home.running': 'Şu an açık', 'home.visitsN': '{n} tur', 'gs.keepAwake': 'Ekranı açık tut', 'gs.keepAwakeSub': 'Maç sırasında ekran kararmaz', 'gs.keepAwakeNo': 'Bu tarayıcı desteklemiyor; telefonun otomatik kilit süresini uzatabilirsin',
   // v1.1.5
@@ -254,7 +254,7 @@ const en = {
   'start.title': 'Who starts?', 'start.sub': 'The top player of each team throws.', 'start.bull': 'Closest to the bull', 'start.bullSub': 'Everyone throws one dart at the bull and marks it on the board',
   'start.coin': 'Coin toss', 'start.coinSub': 'Flip a coin with the profile photos', 'start.order': 'As listed', 'start.orderSub': '{name} starts',
   'start.tossing': 'Coin in the air…', 'start.starts': '{name} starts!', 'start.again': 'Flip again', 'start.boardLabel': 'Dartboard', 'start.tapBoard': 'Tap the board',
-  'start.holdHint': 'Press and hold to change the thrower', 'start.pickThrower': 'Who throws for {side}?', 'start.throwFor': '{name}: tap where the dart landed', 'start.tie': 'Same distance – throw again',
+  'start.holdHint': 'Hold a player to change the thrower, hold the board to zoom in', 'start.pickThrower': 'Who throws for {side}?', 'start.throwFor': '{name}: tap where the dart landed', 'start.tie': 'Same distance – throw again',
   'start.throwAgain': 'Throw again', 'start.reset': 'Reset',
   'setup.teamFirst': 'Throws first', 'setup.prevTeam': 'Move to the team on the left', 'setup.nextTeam': 'Move to the team on the right', 'setup.teamEmpty': 'Empty – move a player here with the arrows',
   'setup.teamHint': 'Move players between teams with the ‹ › arrows. The top player of a team throws first.',
@@ -277,7 +277,7 @@ const en = {
   // v1.1.2
   'profile.pickCountry': 'Choose nationality', 'profile.country': 'Nationality', 'profile.countrySearch': 'Search countries', 'profile.countryNone': 'Don\'t show a nationality', 'profile.countryNoMatch': 'No matching country', 'profile.countrySaved': 'Nationality: {name}', 'profile.countryCleared': 'Nationality removed', 'profile.countryCloudErr': 'Saved on this device, but it could not be uploaded to your account',
   // v1.1.3b
-  'start.singleBull': 'Single Bull', 'start.edit': 'Edit', 'start.tapToMove': 'Tap the new spot',
+  'start.zoomHint': 'Hold the board to zoom in, slide and release', 'start.singleBull': 'Single Bull', 'start.edit': 'Edit', 'start.tapToMove': 'Tap the new spot',
   // v1.1.4
   'game.pausedSaved': 'Match saved – continue it from the home screen', 'home.resumeMany': 'Unfinished matches', 'home.justNow': 'just now', 'home.minAgo': '{n} min ago', 'home.hourAgo': '{n} h ago', 'home.running': 'Open now', 'home.visitsN': '{n} visits', 'gs.keepAwake': 'Keep screen on', 'gs.keepAwakeSub': 'The screen stays on during a match', 'gs.keepAwakeNo': 'Not supported by this browser; you can lengthen the phone\'s auto-lock time',
   // v1.1.5

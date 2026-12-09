@@ -25,7 +25,9 @@ export function startMatch(type, config) {
     s.active = { id: uid(), type, config, actions: [], started: Date.now() };
     s.lastSetup[type] = config;
   });
-  go('#/game');
+  // v1.1.8: the dart animation plays first, the match opens underneath just before it fades
+  if (typeof window !== 'undefined' && window.ndIntro && getState().settings.startAnim !== false) window.ndIntro({ beforeOut: () => go('#/game') });
+  else go('#/game');
 }
 
 export function computeActive(active = getState().active) {

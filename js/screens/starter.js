@@ -93,13 +93,36 @@ function Board({ marks, onMark }) {
     wires.push(html`<line x1=${Math.sin(a1) * R.outerBull} y1=${-Math.cos(a1) * R.outerBull} x2=${Math.sin(a1) * R.doubleOut} y2=${-Math.cos(a1) * R.doubleOut} />`);
     nums.push(html`<text x=${Math.sin(mid) * 191} y=${-Math.cos(mid) * 191} class="bb-num">${n}</text>`);
   });
-  const tap = (e) => {
-    const svg = ref.current; if (!svg) return;
+  // tap = mark right away; press and hold = zoom into that spot, slide to fine-tune, release to mark (v1.1.8)
+  const [zoom, setZoom] = useState(null); // centre of the zoomed view in mm
+  const [aim, setAim] = useState(null);
+  const hold = useRef(null);
+  const toMM = (e) => {
+    const svg = ref.current;
     const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
     const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return { x: p.x, y: p.y };
+  };
+  const down = (e) => {
+    if (!ref.current) return;
+    try { ref.current.setPointerCapture(e.pointerId); } catch {}
+    const p = toMM(e);
+    const h = { p, zoomed: false };
+    h.timer = setTimeout(() => { h.zoomed = true; setZoom(p); setAim(p); haptic(12); }, 320);
+    hold.current = h;
+  };
+  const move = (e) => { const h = hold.current; if (h?.zoomed) setAim(toMM(e)); };
+  const up = (e) => {
+    const h = hold.current; if (!h) return;
+    clearTimeout(h.timer); hold.current = null;
+    const p = h.zoomed ? toMM(e) : h.p;
+    setZoom(null); setAim(null);
     onMark(p.x, p.y);
   };
-  return html`<svg ref=${ref} class="bull-board" viewBox=${`${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`} onPointerDown=${tap} role="img" aria-label=${t('start.boardLabel')}>
+  const cancel = () => { const h = hold.current; if (h) clearTimeout(h.timer); hold.current = null; setZoom(null); setAim(null); };
+  const Z = 40; // half size of the zoomed view in mm (about 6x)
+  const vb = zoom ? `${zoom.x - Z} ${zoom.y - Z} ${Z * 2} ${Z * 2}` : `${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`;
+  return html`<svg ref=${ref} class=${"bull-board" + (zoom ? " zoomed" : "")} viewBox=${vb} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${cancel} role="img" aria-label=${t('start.boardLabel')}>
     <defs>
       <path id="bb-top" d="M -219 0 A 219 219 0 0 1 219 0" />
       <path id="bb-bottom" d="M -226 0 A 226 226 0 0 0 226 0" />
@@ -112,8 +135,9 @@ function Board({ marks, onMark }) {
     ${nums}
     <text class="bb-brand"><textPath href="#bb-top" startOffset="50%" text-anchor="middle">ninedarter</textPath></text>
     <text class="bb-brand small"><textPath href="#bb-bottom" startOffset="50%" text-anchor="middle">ninedarter · every dart counts</textPath></text>
-    ${marks.map((m) => m && html`<g class="bull-dart" transform=${`translate(${m.x} ${m.y})`} style=${`--ph:${m.hue}`}>
+    ${marks.map((m) => m && html`<g class="bull-dart" transform=${`translate(${m.x} ${m.y}) scale(${zoom ? 0.3 : 1})`} style=${`--ph:${m.hue}`}>
       <circle r="10" class="halo" /><circle r="4.5" class="tip" /><text y="-14" text-anchor="middle">${m.label}</text></g>`)}
+    ${aim && html`<g class="bb-aim" transform=${`translate(${aim.x} ${aim.y})`}><circle r="2.2" /><line x1="-7" x2="-3" /><line x1="3" x2="7" /><line y1="-7" y2="-3" /><line y1="3" y2="7" /></g>`}
   </svg>`;
 }
 
@@ -171,7 +195,7 @@ function bullOff(sides) {
         </button>`;
       };
       const teamGame = sides.some((sd) => sd.members.length > 1);
-      return html`<div class="headline-s">${t('start.bull')}</div>${teamGame && html`<div class="body-s muted" style="margin-top:-10px">${t('start.holdHint')}</div>`}
+      return html`<div class="headline-s">${t('start.bull')}</div><div class="body-s muted" style="margin-top:-10px">${t(teamGame ? 'start.holdHint' : 'start.zoomHint')}</div>
         <div class=${'bull-chips n' + sides.length}>${sides.map((_, i) => chip(i))}</div>
         ${picking != null && html`<div class="bull-pick">
           <span class="label-l">${t('start.pickThrower', { side: sides[picking].name })}</span>
