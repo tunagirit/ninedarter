@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <title>ninedarter</title>
-  <meta name="description" content="ninedarter — Material 3 Expressive dart skor uygulaması: X01, Cricket, antrenman modları, botlar ve detaylı istatistikler." />
+  <meta name="author" content="Renstek" />
+  <meta name="description" content="ninedarter by Renstek — Material 3 Expressive dart skor uygulaması: X01, Cricket, antrenman modları, botlar ve detaylı istatistikler." />
   <meta name="theme-color" content="#f1f1f6" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
@@ -53,6 +54,7 @@
         </defs>
       </svg>
       <div class="sp-word"><span>nine</span><span class="sp-accent">darter</span></div>
+      <div class="sp-by"><span class="sp-by-mark" aria-hidden="true">r</span>by renstek</div>
     </div>
   </div></template>
   <script>
@@ -83,7 +85,7 @@
           requestAnimationFrame(function () { requestAnimationFrame(function () {
             t0 = Date.now();
             el.classList.add('play');
-            setTimeout(check, reduce ? 500 : 2350);
+            setTimeout(check, reduce ? 500 : 2600);
           }); });
         }
         function whenVisible() { if (document.visibilityState === 'visible') start(); else document.addEventListener('visibilitychange', function v() { if (document.visibilityState === 'visible') { document.removeEventListener('visibilitychange', v); start(); } }); }

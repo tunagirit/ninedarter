@@ -140,7 +140,7 @@ const tr = {
   // v1.1.5
   'game.marksTo': 'İşaret kime yazılsın', 'gs.boardNoBots': 'Tahtaya tıklama sırasız çalışır, bu yüzden yalnızca botsuz maçlarda kullanılabilir.', 'game.legStats': 'Leg {n} durumu', 'game.closed': 'Kapalı',
   // v1.1.6
-  'settings.keyboard': 'Klavye', 'game.typeScore': 'Skoru yaz',
+  'settings.keyboard': 'Klavye', 'settings.contact': 'Öneri, hata bildirimi ve iş birliği için Instagram’dan @renstekk ya da info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Skoru yaz',
 };
 
 const en = {
@@ -283,7 +283,7 @@ const en = {
   // v1.1.5
   'game.marksTo': 'Who gets the marks', 'gs.boardNoBots': 'Tapping the board has no turns, so it is only available in matches without bots.', 'game.legStats': 'Leg {n} so far', 'game.closed': 'Closed',
   // v1.1.6
-  'settings.keyboard': 'Keyboard', 'game.typeScore': 'Type the score',
+  'settings.keyboard': 'Keyboard', 'settings.contact': 'Ideas, bug reports and collaboration: @renstekk on Instagram or info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Type the score',
 };
 
 const DICTS = { tr, en };

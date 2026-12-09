@@ -6,16 +6,17 @@
 
 <p align="center">
   <b>The darts scorer that feels like a modern app.</b><br/>
-  X01 · Cricket · Training games · Bots · Deep stats · Friends — right in your browser.
+  X01 · Cricket · Training games · Bots · Deep stats · Friends — right in your browser.<br/>
+  <sub>by <b>Renstek</b> · <a href="https://instagram.com/renstekk">@renstekk</a> · <a href="mailto:info@renstek.com">info@renstek.com</a></sub>
 </p>
 
 <p align="center">
-  <a href="https://tunagirit.github.io/ninedarter/"><img src="https://img.shields.io/badge/▶_Open_the_app-7c4dff?style=for-the-badge" alt="Open the app"></a>
+  <a href="https://tunagirit.github.io/ninedarter/"><img src="https://img.shields.io/badge/▶_Open_the_app-e8590c?style=for-the-badge" alt="Open the app"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/tunagirit/ninedarter/actions/workflows/test.yml"><img src="https://github.com/tunagirit/ninedarter/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
-  <img src="https://img.shields.io/badge/PWA-offline-5e35b1" alt="PWA">
+  <img src="https://img.shields.io/badge/PWA-offline-d9541a" alt="PWA">
   <img src="https://img.shields.io/badge/lang-EN%20%7C%20TR-546e7a" alt="EN | TR">
   <img src="https://img.shields.io/badge/license-All%20rights%20reserved-b71c1c" alt="All rights reserved">
 </p>
@@ -89,6 +90,7 @@
 ---
 
 <p align="center">
-  © 2026 tunagirit · <b>All rights reserved / Tüm hakları saklıdır.</b><br/>
+  © 2026 tunagirit · <b>by Renstek</b> · <b>All rights reserved / Tüm hakları saklıdır.</b><br/>
+  Contact / İletişim: <a href="https://instagram.com/renstekk">Instagram @renstekk</a> · <a href="mailto:info@renstek.com">info@renstek.com</a><br/>
   The source is public for viewing only — see <a href="LICENSE">LICENSE</a>. · Kaynak kodu yalnızca incelenmek için açıktır — <a href="LICENSE">LICENSE</a>.
 </p>

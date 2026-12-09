@@ -1194,3 +1194,15 @@ html.locked .game { touch-action: pan-x pan-y; }
 .bull-board .bb-aim { filter: drop-shadow(0 0 1px #000); pointer-events: none; }
 .bull-board { overflow: hidden; }
 .bull-board.zoomed { border-radius: 50%; box-shadow: 0 0 0 4px var(--primary), 0 8px 24px rgb(0 0 0 / 0.35); }
+
+/* ===== v1.1.8a — by renstek ===== */
+.nd-splash .sp-by { display: inline-flex; align-items: center; gap: 8px; margin-top: -8px; font-family: var(--font); font-size: clamp(13px, 3.4vw, 16px); font-weight: 300; letter-spacing: 0.22em; text-transform: lowercase; color: var(--on-surface-variant); opacity: 0; }
+.nd-splash .sp-by-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--on-surface); color: var(--surface); font-weight: 800; font-size: 13px; letter-spacing: 0; }
+.nd-splash.play .sp-by { animation: sp-word 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 1.75s both; }
+@media (prefers-reduced-motion: reduce) { .nd-splash.play .sp-by { animation: none; opacity: 1; } }
+.by-renstek { font-size: 14px; font-weight: 300; letter-spacing: 0.18em; color: var(--on-surface-variant); }
+.by-renstek b { font-weight: 700; color: var(--on-surface); letter-spacing: 0.12em; }
+.home-by { display: flex; justify-content: center; padding: 24px 0 8px; }
+.home-by a { font-size: 13px; font-weight: 600; color: var(--on-surface-variant); text-decoration: none; letter-spacing: 0.04em; }
+.home-by a span { font-weight: 300; letter-spacing: 0.18em; margin-left: 4px; }
+a.btn { text-decoration: none; }

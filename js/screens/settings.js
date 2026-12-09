@@ -99,8 +99,14 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.1.8 · ${t('settings.about')}</span>
-      <a class="btn text s" href="https://github.com/tunagirit/ninedarter" id="gh-link" target="_blank" rel="noopener"><${Icon} n="code" />GitHub</a>
+      <span class="body-m muted">v1.1.8a · ${t('settings.about')}</span>
+      <span class="by-renstek">by <b>renstek</b></span>
+      <div class="row wrap" style="justify-content:center;gap:6px">
+        <a class="btn tonal s" href="https://instagram.com/renstekk" target="_blank" rel="noopener"><${Icon} n="photo_camera" />@renstekk</a>
+        <a class="btn tonal s" href="mailto:info@renstek.com"><${Icon} n="mail" />info@renstek.com</a>
+        <a class="btn text s" href="https://github.com/tunagirit/ninedarter" id="gh-link" target="_blank" rel="noopener"><${Icon} n="code" />GitHub</a>
+      </div>
+      <span class="body-s muted">${t('settings.contact')}</span>
     </div>
   </div>`;
 }

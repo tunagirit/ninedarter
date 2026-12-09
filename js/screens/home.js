@@ -127,6 +127,7 @@ export function Home() {
       <div class="list">
         ${st.matches.slice(0, 3).map((m) => html`<${RecentItem} m=${m} />`)}
       </div>`}
+    <footer class="home-by"><a href="https://instagram.com/renstekk" target="_blank" rel="noopener">ninedarter <span>by renstek</span></a></footer>
   </div>`;
 }
 
