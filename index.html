@@ -85,6 +85,11 @@
           requestAnimationFrame(function () { requestAnimationFrame(function () {
             t0 = Date.now();
             el.classList.add('play');
+            // v1.1.8c: a short buzz as each dart bites in (Android; needs the vibration setting on; iOS browsers have no vibration)
+            if (!reduce && navigator.vibrate) {
+              var vib = true; try { vib = (JSON.parse(localStorage.getItem('ninedarter:v1') || '{}').settings || {}).vibrate !== false; } catch (e) {}
+              if (vib) [700, 1020, 1340].forEach(function (ms) { setTimeout(function () { if (!finished) try { navigator.vibrate([28]); } catch (e) {} }, ms); });
+            }
             setTimeout(check, reduce ? 500 : 2600);
           }); });
         }
