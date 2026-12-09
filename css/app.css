@@ -1206,3 +1206,11 @@ html.locked .game { touch-action: pan-x pan-y; }
 .home-by a { font-size: 13px; font-weight: 600; color: var(--on-surface-variant); text-decoration: none; letter-spacing: 0.04em; }
 .home-by a span { font-weight: 300; letter-spacing: 0.18em; margin-left: 4px; }
 a.btn { text-decoration: none; }
+/* v1.1.8b: the Renstek mark next to "by renstek" */
+.nd-splash .sp-by { gap: 7px; }
+.nd-splash .sp-by img.sp-by-mark { width: 22px; height: 22px; border-radius: 0; background: none; display: block; }
+.nd-splash .sp-by b { font-weight: 700; letter-spacing: 0.04em; color: var(--on-surface); }
+.rs-mark { display: inline-block; vertical-align: -4px; margin: 0 4px 0 6px; }
+.by-renstek { display: inline-flex; align-items: center; }
+.home-by a { display: inline-flex; align-items: center; }
+.home-by a b { font-weight: 700; color: var(--on-surface); }

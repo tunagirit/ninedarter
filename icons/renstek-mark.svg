@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+  <!-- Renstek mark (from the Renstek brand sheet): orange rounded square, two bars with outward stubs -->
+  <rect width="100" height="100" rx="22" fill="#f06c1e"/>
+  <g fill="#ffffff">
+    <rect x="36" y="22" width="9" height="56" rx="2"/>
+    <rect x="15" y="45.5" width="26" height="9" rx="2"/>
+    <rect x="55" y="22" width="9" height="56" rx="2"/>
+    <rect x="59" y="45.5" width="26" height="9" rx="2"/>
+  </g>
+</svg>
