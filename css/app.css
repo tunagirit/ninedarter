@@ -1214,3 +1214,24 @@ a.btn { text-decoration: none; }
 .by-renstek { display: inline-flex; align-items: center; }
 .home-by a { display: inline-flex; align-items: center; }
 .home-by a b { font-weight: 700; color: var(--on-surface); }
+
+/* ===== v1.1.8d — straight, realistic darts: each flies in along its own line, bites, shivers a little ===== */
+/* start offsets = 300 units back along each dart's axis (rotations -28°, -8°, -58°) */
+.nd-splash .d1 { --dx: 265px; --dy: -141px; }
+.nd-splash .d2 { --dx: 297px; --dy: -42px; }
+.nd-splash .d3 { --dx: 159px; --dy: -254px; }
+.nd-splash.play .sp-dart { animation: sp-straight 0.24s cubic-bezier(0.45, 0, 0.9, 0.55) both; }
+.nd-splash.play .d1 { animation-delay: 0.46s; }
+.nd-splash.play .d2 { animation-delay: 0.78s; }
+.nd-splash.play .d3 { animation-delay: 1.10s; }
+.nd-splash.play .sp-wob { animation: sp-shiver2 0.36s ease-out both; }
+.nd-splash.play .d1 .sp-wob { animation-delay: 0.70s; }
+.nd-splash.play .d2 .sp-wob { animation-delay: 1.02s; }
+.nd-splash.play .d3 .sp-wob { animation-delay: 1.34s; }
+@keyframes sp-straight {
+  0% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.12); filter: blur(1.5px); }
+  18% { opacity: 1; }
+  88% { transform: translate(calc(var(--dx) * -0.025), calc(var(--dy) * -0.025)); filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes sp-shiver2 { 0% { transform: rotate(0); } 20% { transform: rotate(2.2deg); } 42% { transform: rotate(-1.6deg); } 64% { transform: rotate(0.9deg); } 84% { transform: rotate(-0.4deg); } 100% { transform: rotate(0); } }

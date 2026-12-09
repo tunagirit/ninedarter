@@ -99,7 +99,7 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.1.8c · ${t('settings.about')}</span>
+      <span class="body-m muted">v1.1.8d · ${t('settings.about')}</span>
       <span class="by-renstek">by <img class="rs-mark" src="icons/renstek-mark.svg" alt="" width="20" height="20" /><b>renstek</b></span>
       <div class="row wrap" style="justify-content:center;gap:6px">
         <a class="btn tonal s" href="https://instagram.com/renstekk" target="_blank" rel="noopener"><${Icon} n="photo_camera" />@renstekk</a>
