@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#f1f1f6" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon-v2.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -38,9 +38,9 @@
         <circle class="sp-ring" cx="256" cy="256" r="128" />
         <circle class="sp-cookie" cx="256" cy="256" r="84" />
         <circle class="sp-bull" cx="256" cy="256" r="40" />
-        <g class="sp-dart d1"><g transform="translate(226 284) rotate(-28) scale(0.82)"><use href="#sp-dart" /></g></g>
-        <g class="sp-dart d2"><g transform="translate(292 268) rotate(-8) scale(0.82)"><use href="#sp-dart" /></g></g>
-        <g class="sp-dart d3"><g transform="translate(252 250) rotate(-58) scale(0.82)"><use href="#sp-dart" /></g></g>
+        <g class="sp-dart d1"><g transform="translate(226 284) rotate(-28) scale(0.82)"><g class="sp-wob"><use href="#sp-dart" /></g></g></g>
+        <g class="sp-dart d2"><g transform="translate(292 268) rotate(-8) scale(0.82)"><g class="sp-wob"><use href="#sp-dart" /></g></g></g>
+        <g class="sp-dart d3"><g transform="translate(252 250) rotate(-58) scale(0.82)"><g class="sp-wob"><use href="#sp-dart" /></g></g></g>
         <defs>
           <g id="sp-dart">
             <path d="M0 0 L46 -4 L46 4 Z" fill="#c9ced6" />
@@ -63,7 +63,7 @@
       var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
       if (seen) { el.remove(); return; }
       el.classList.add('play');
-      var minShow = reduce ? 500 : 2050, t0 = Date.now();
+      var minShow = reduce ? 500 : 2350, t0 = Date.now();
       function done() {
         var app = document.getElementById('app');
         if ((!app || !app.children.length) && Date.now() - t0 < 5000) return setTimeout(done, 120);

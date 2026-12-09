@@ -1161,3 +1161,26 @@ html.locked .game { touch-action: pan-x pan-y; }
 #splash .sp-board { width: min(62vw, 42vh, 300px); }
 #splash .sp-dart { color: var(--primary); }
 #splash .sp-flight { fill: currentColor; stroke: var(--surface); }
+/* v1.1.7a: darts come at the board from the thrower (big and blurred, along a slight arc), bite in and shiver */
+#splash .sp-dart { transform-box: fill-box; transform-origin: 6% 94%; }
+#splash .sp-wob { transform-box: view-box; transform-origin: 0 0; }
+#splash.play .sp-dart { animation: sp-throw 0.42s cubic-bezier(0.25, 0.6, 0.35, 1) both; }
+#splash.play .d1 { animation-delay: 0.30s; }
+#splash.play .d2 { animation-delay: 0.62s; }
+#splash.play .d3 { animation-delay: 0.94s; }
+#splash.play .sp-wob { animation: sp-shiver 0.5s ease-out both; }
+#splash.play .d1 .sp-wob { animation-delay: 0.70s; }
+#splash.play .d2 .sp-wob { animation-delay: 1.02s; }
+#splash.play .d3 .sp-wob { animation-delay: 1.34s; }
+#splash.play .sp-board { animation: sp-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) both, sp-thud 0.18s ease-out 0.70s, sp-thud 0.18s ease-out 1.02s, sp-thud 0.18s ease-out 1.34s; }
+#splash.play .sp-word { animation-delay: 1.5s; }
+@keyframes sp-throw {
+  0% { opacity: 0; transform: translate(320px, 170px) scale(2.8) rotate(9deg); filter: blur(5px); }
+  20% { opacity: 1; }
+  55% { transform: translate(120px, -55px) scale(1.7) rotate(4deg); filter: blur(2px); }
+  86% { transform: translate(5px, -3px) scale(1.03) rotate(0.5deg); filter: blur(0); }
+  93% { transform: translate(-4px, 3px) scale(0.97); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+@keyframes sp-shiver { 0% { transform: rotate(0); } 15% { transform: rotate(4deg); } 32% { transform: rotate(-3deg); } 50% { transform: rotate(2deg); } 68% { transform: rotate(-1.2deg); } 84% { transform: rotate(0.5deg); } 100% { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { #splash.play .sp-wob { animation: none; } }

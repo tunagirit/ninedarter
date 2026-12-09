@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icons/icon-192.png" width="104" alt="ninedarter" />
+  <img src="icons/icon-v2-192.png" width="104" alt="ninedarter" />
 </p>
 
 <h1 align="center">🎯 ninedarter</h1>
