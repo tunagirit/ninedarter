@@ -402,16 +402,18 @@ function CricketGame({ a }) {
   // no bots -> free tapping without turns; with bots -> tap your marks on your turn, then Enter
   const freeTap = boardMode;
   // teams (free tapping): who gets the marks of each side, for the stats; tap a member avatar to switch
-  const [tapper, setTapper] = useState(() => s.sides.map(() => 0));
+  // (v1.1.9: free tapping has no turns and no per-player choice; marks count for the team)
   const pendRef = useRef(pending); pendRef.current = pending;
   useEffect(() => { setPending([]); setMult(1); }, [set.cricketInput]);
   const toggleInput = () => { haptic(10); setPending([]); setMult(1); update((x) => { x.settings.cricketInput = boardMode ? 'darts' : 'board'; }); };
   const tapCell = (i, x) => {
     if (!boardMode || bo || s.finished) return;
+    // Akyaka: only the next target in order counts; say so instead of ignoring the tap silently
+    if (s.seq) { const nx = CR.nextTarget(view, i); if (nx !== undefined && x !== nx) { haptic(60); return snack(t('game.akyakaNext', { n: keyLabel(nx) })); } }
     const d = { n: x, m: x === 25 ? Math.min(mult, 2) : mult };
     if (freeTap) {
       haptic(8); setMult(1);
-      return afterPush(a, pushAction({ tap: { s: i, n: x, m: d.m, p: s.sides[i][tapper[i] % s.sides[i].length] } }));
+      return afterPush(a, pushAction({ tap: { s: i, n: x, m: d.m, p: s.sides[i][0] } }));
     }
     if (i !== side || isBot || locked || pendRef.current.length >= 9) return;
     haptic(8); setMult(1);
@@ -458,11 +460,10 @@ function CricketGame({ a }) {
         <div class="crow headrow" style=${`grid-template-columns:${cols}`}>
           ${!mirror && corner}
           ${s.sides.map((members, i) => html`${mirror && i === 1 && corner}<div class=${'cell head' + (i === side && !freeTap ? ' activecol' : '')}>${i === side && !freeTap && !s.finished && html`<span class="turn-dot"></span>`}
-            ${freeTap && isTeamGame(config) ? html`<div class="tapper-pick" role="radiogroup" aria-label=${t('game.marksTo')}>${members.map((pi, k) => html`<button type="button" role="radio" aria-checked=${k === tapper[i] % members.length} class=${'tp' + (k === tapper[i] % members.length ? ' on' : '')} onClick=${() => { haptic(8); setTapper(tapper.map((v, j) => (j === i ? k : v))); }}><${Avatar} p=${config.players[pi]} round /><span class="ellipsis">${config.players[pi].name}</span></button>`)}</div>`
-              : isTeamGame(config) ? html`<div class="row" style="gap:2px;justify-content:center">${members.map((pi, k) => html`<span class=${'tav' + ((freeTap ? k === tapper[i] % members.length : pi === cur && i === side) ? ' on' : '') + (freeTap ? ' pick' : '')} title=${freeTap ? config.players[pi].name : null} onClick=${freeTap ? () => { haptic(8); setTapper(tapper.map((v, j) => (j === i ? k : v))); } : null}><${Avatar} p=${config.players[pi]} spin=${pi === cur && config.players[pi].bot} round=${!(pi === cur && i === side)} /></span>`)}</div>`
+            ${isTeamGame(config) ? html`<span class="nm tm-name">${sideName(config, i)}</span><div class=${'tm-list' + (freeTap ? ' free' : '')}>${members.map((pi, k) => { const on = !freeTap && i === side && pi === cur && !s.finished; return html`<div class=${'tm-row' + (on ? ' on' : '')}><span class="tm-no">${k + 1}</span><${Avatar} p=${config.players[pi]} spin=${on && config.players[pi].bot} round=${!on} /><span class="ellipsis">${config.players[pi].name}</span></div>`; })}</div>`
               : html`<${Avatar} p=${config.players[members[0]]} spin=${i === side && config.players[members[0]].bot} round=${freeTap || i !== side} />`}
-            <span class="nm">${sideName(config, i)}</span>
-            ${i === side && !freeTap && !s.finished && html`<span class="thrower"><${Icon} n="sports_score" size=${14} /><span class="ellipsis">${pl.name}</span></span>`}
+            ${!isTeamGame(config) && html`<span class="nm">${sideName(config, i)}</span>`}
+            ${i === side && !freeTap && !isTeamGame(config) && !s.finished && html`<span class="thrower"><${Icon} n="sports_score" size=${14} /><span class="ellipsis">${pl.name}</span></span>`}
             ${bo ? html`<span class="pts bo">${i in bo.throws ? bullValLabel(bo.throws[i]) : bo.order.includes(i) ? '…' : '–'}</span>`
               : showPts && html`<span class="pts">${s.seq ? `${targets.filter((x) => view.marks[i][x] >= 3).length}/${targets.length}` : view.points[i]}</span>`}
             <span class="legs-won" title=${t('stats.legsWon')}>${t('game.legsWon')} <b>${s.legsWon[i]}</b></span>
@@ -498,7 +499,6 @@ function CricketGame({ a }) {
                 <div><span>${t('stats.marks')}</span><b>${legMarks}</b></div>
                 <div><span>${t('game.closed')}</span><b>${closed}/${targets.length}</b></div>
               </div>
-              ${members.length > 1 && html`<div class="bs-members">${members.map((pi) => html`<span><${Avatar} p=${config.players[pi]} round />${config.players[pi].name} <b>${s.visits.filter((v) => v.p === pi).reduce((a, v) => a + v.marks, 0)}</b></span>`)}</div>`}
             </div>`;
           })}
         </div>

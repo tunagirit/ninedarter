@@ -120,7 +120,7 @@ const tr = {
   // v1.0.8
   'game.inputPad': 'Tuş takımıyla gir', 'game.inputBoard': 'Tahtaya tıklayarak gir', 'game.tapHint': '{name}: işaretlemek için kendi sütunundaki kutulara dokun',
   // v1.0.8a
-  'game.freeTap': 'Serbest', 'game.tapHintTeams': 'Sıra yok: takımın sütunundaki kutuya dokun. İşaret, takım başlığında seçili oyuncuya yazılır.', 'game.tapHintFree': 'Sıra yok: işaretlemek için oyuncunun sütunundaki kutuya dokun. Double/Triple seçip dokunursan 2/3 işaret yazar.', 'game.undoneTap': 'Son işaret geri alındı',
+  'game.freeTap': 'Serbest', 'game.tapHintTeams': 'Sıra yok: takımın sütunundaki kutuya dokun, işaret takıma yazılır. Double/Triple seçip dokunursan 2/3 işaret yazar.', 'game.tapHintFree': 'Sıra yok: işaretlemek için oyuncunun sütunundaki kutuya dokun. Double/Triple seçip dokunursan 2/3 işaret yazar.', 'game.undoneTap': 'Son işaret geri alındı',
   // v1.0.9
   'nav.arena': 'Arena', 'arena.tournament': 'Turnuva modu', 'arena.tournament.desc': 'Eleme ve lig usulü turnuvalar düzenle, fikstürü takip et.', 'arena.online': 'Online oyun', 'arena.online.desc': 'Arkadaşlarınla ya da rakiplerle internet üzerinden oyna.', 'arena.soon': 'Yakında geliyor', 'arena.soonSnack': '{name} yakında geliyor',
   // v1.1.0
@@ -140,7 +140,7 @@ const tr = {
   // v1.1.5
   'game.marksTo': 'İşaret kime yazılsın', 'gs.boardNoBots': 'Tahtaya tıklama sırasız çalışır, bu yüzden yalnızca botsuz maçlarda kullanılabilir.', 'game.legStats': 'Leg {n} durumu', 'game.closed': 'Kapalı',
   // v1.1.6
-  'settings.keyboard': 'Klavye', 'settings.contact': 'Öneri, hata bildirimi ve iş birliği için Instagram’dan @renstekk ya da info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Skoru yaz',
+  'settings.keyboard': 'Klavye', 'game.akyakaNext': 'Akyaka sırayla oynanır: önce {n}', 'settings.contact': 'Öneri, hata bildirimi ve iş birliği için Instagram’dan @renstekk ya da info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Skoru yaz',
 };
 
 const en = {
@@ -263,7 +263,7 @@ const en = {
   // v1.0.8
   'game.inputPad': 'Enter with the keypad', 'game.inputBoard': 'Tap the scoreboard', 'game.tapHint': '{name}: tap the boxes in your column to add marks',
   // v1.0.8a
-  'game.freeTap': 'Free', 'game.tapHintTeams': 'No turns: tap a box in the team column. Marks go to the player selected in the team header.', 'game.tapHintFree': 'No turns: tap a box in a player\'s column to add a mark. Pick Double/Triple first to add 2/3 marks.', 'game.undoneTap': 'Last mark undone',
+  'game.freeTap': 'Free', 'game.tapHintTeams': 'No turns: tap a box in the team column and the mark goes to the team. Pick Double/Triple first to add 2/3 marks.', 'game.tapHintFree': 'No turns: tap a box in a player\'s column to add a mark. Pick Double/Triple first to add 2/3 marks.', 'game.undoneTap': 'Last mark undone',
   // v1.0.9
   'nav.arena': 'Arena', 'arena.tournament': 'Tournament mode', 'arena.tournament.desc': 'Run knockout and league tournaments and follow the fixtures.', 'arena.online': 'Online play', 'arena.online.desc': 'Play friends or opponents over the internet.', 'arena.soon': 'Coming soon', 'arena.soonSnack': '{name} is coming soon',
   // v1.1.0
@@ -283,7 +283,7 @@ const en = {
   // v1.1.5
   'game.marksTo': 'Who gets the marks', 'gs.boardNoBots': 'Tapping the board has no turns, so it is only available in matches without bots.', 'game.legStats': 'Leg {n} so far', 'game.closed': 'Closed',
   // v1.1.6
-  'settings.keyboard': 'Keyboard', 'settings.contact': 'Ideas, bug reports and collaboration: @renstekk on Instagram or info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Type the score',
+  'settings.keyboard': 'Keyboard', 'game.akyakaNext': 'Akyaka goes in order: {n} first', 'settings.contact': 'Ideas, bug reports and collaboration: @renstekk on Instagram or info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Type the score',
 };
 
 const DICTS = { tr, en };

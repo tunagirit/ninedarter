@@ -1235,3 +1235,18 @@ a.btn { text-decoration: none; }
   100% { opacity: 1; transform: none; filter: none; }
 }
 @keyframes sp-shiver2 { 0% { transform: rotate(0); } 20% { transform: rotate(2.2deg); } 42% { transform: rotate(-1.6deg); } 64% { transform: rotate(0.9deg); } 84% { transform: rotate(-0.4deg); } 100% { transform: rotate(0); } }
+
+/* ===== v1.1.9 — Cricket team header: members top to bottom; only the turn-based mode marks the thrower ===== */
+.cricket .head .tm-name { font-size: 14px; font-weight: 800; }
+.cricket .head .tm-list { display: flex; flex-direction: column; gap: 3px; width: 100%; max-width: 220px; }
+.cricket .head .tm-row { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 3px 8px 3px 3px; border-radius: 999px; font-size: 13px; font-weight: 600; opacity: 0.8; transition: background var(--d-fx), opacity var(--d-fx); }
+.cricket .head .tm-row .avatar { width: 24px; height: 24px; font-size: 10px; }
+.cricket .head .tm-row .tm-no { width: 14px; flex: none; font-size: 11px; font-weight: 700; opacity: 0.6; text-align: center; font-variant-numeric: tabular-nums; }
+.cricket .head .tm-row.on { opacity: 1; background: var(--primary); color: var(--on-primary); }
+.cricket .head .tm-list.free .tm-row { opacity: 1; }
+@media (min-width: 900px) and (min-height: 600px) {
+  .cricket .head .tm-name { font-size: 16px; }
+  .cricket .head .tm-row { font-size: 15px; }
+  .cricket .head .tm-row .avatar { width: 30px; height: 30px; font-size: 12px; }
+}
+@media (orientation: portrait) and (max-height: 780px) { .cricket .head .tm-row { font-size: 11px; padding: 2px 6px 2px 2px; } .cricket .head .tm-row .avatar { width: 20px; height: 20px; } }
