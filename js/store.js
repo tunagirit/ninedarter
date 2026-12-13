@@ -53,11 +53,17 @@ const subs = new Set();
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch (e) {
-    // Storage full: trim oldest matches' action logs and retry
-    if (state.matches.length > 50) {
-      state.matches.slice(50).forEach((m) => { delete m.actions; });
-      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {}
+    // Storage full: free space step by step, keeping the newest games intact, until it fits
+    const steps = [
+      () => state.matches.slice(50).forEach((m) => { if (m.synced) delete m.actions; }), // in the cloud anyway
+      () => state.matches.slice(20).forEach((m) => { delete m.actions; }),
+      () => { state.matches = state.matches.filter((m, i) => i < 300 || !m.synced); },
+    ];
+    for (const step of steps) {
+      step();
+      try { localStorage.setItem(KEY, JSON.stringify(state)); return; } catch {}
     }
+    console.warn('ninedarter: storage is full, changes are not saved');
   }
 }
 

@@ -72,7 +72,7 @@ export function Result({ id }) {
 
 // ---------- X01 match end: leg summary + average chart ----------
 const sideLabel = (m, sides, i) => (m.config.teams ? sideName(m.config, i) : m.players[sides[i][0]]?.name || '');
-const SIDE_HUES = (m, sides) => sides.map((sd) => m.players[sd[0]]?.hue ?? 285);
+const SIDE_HUES = (m, sides) => sides.map((sd) => { const h = Number(m.players[sd[0]]?.hue); return Number.isFinite(h) ? h : 50; });
 
 /** One row per leg: winner, darts and checkout of the winner, and every side's leg average / points left. */
 function LegTable({ m, legs, sides }) {

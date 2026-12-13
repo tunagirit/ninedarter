@@ -1,5 +1,5 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for fonts.
-const VERSION = 'nd-v1.1.9';
+const VERSION = 'nd-v1.2.0';
 const FONTS = 'nd-fonts';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './icons/icon.svg', './icons/renstek-mark.svg',
@@ -25,7 +25,7 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname.endsWith('googleapis.com') || url.hostname.endsWith('gstatic.com') || (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/flag-icons'))) {
     e.respondWith(caches.open(FONTS).then(async (c) => {
       const hit = await c.match(req);
-      const net = fetch(req).then((r) => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit);
+      const net = fetch(req).then((r) => { if (r.ok && r.type !== 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit);
       return hit || net;
     }));
     return;

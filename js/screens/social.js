@@ -191,7 +191,7 @@ export function Notifications() {
     ${reqs.length > 0 && html`<h2 class="title-m section-title" style="margin:8px 4px 0">${t('friends.incoming')}</h2>
       <div class="list">${reqs.map((r) => html`<div class="list-item" style="cursor:default" key=${r.fid}>
         <${Avatar} p=${friendPlayer(r)} size="l" />
-        <div class="grow"><div class="title-s">${r.name}</div><div class="meta">${t('notif.wantsFriend')}${r.at ? ' · ' + ago(r.at, loc) : ''}</div></div>
+        <div class="grow" style="min-width:0"><div class="title-s ellipsis">${r.name}${r.username ? html` <span class="meta">@${r.username}</span>` : ""}</div><div class="meta">${t("notif.wantsFriend")}${r.at ? ' · ' + ago(r.at, loc) : ''}</div></div>
         <${Btn} kind="filled" size="s" onClick=${() => cloud.acceptFriend(r.fid).then(() => snack(t('friends.accepted', { name: r.name }))).catch((e) => snack(t(cloud.errKey(e))))}>${t('friends.accept')}<//>
         <${IconBtn} icon="close" title=${t('friends.decline')} onClick=${() => cloud.removeFriend(r.fid).catch(() => {})} />
       </div>`)}</div>`}

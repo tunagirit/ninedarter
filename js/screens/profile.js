@@ -1,7 +1,7 @@
 import { html, useState, useRef, useEffect } from '../../vendor/preact-htm.js';
-import { useStore, update, mePlayer, friendPlayer } from '../store.js';
+import { useStore, update, getState, mePlayer, friendPlayer } from '../store.js';
 import { t } from '../i18n.js';
-import { Icon, IconBtn, Btn, Seg, Avatar, openDialog, confirmDialog, snack, fmt1, fmtPct } from '../ui.js';
+import { Icon, IconBtn, Btn, Seg, Avatar, openDialog, confirmDialog, snack, fmt1 } from '../ui.js';
 import { go } from '../match.js';
 import { TopBar } from './common.js';
 import { Stats } from './stats.js';
@@ -57,19 +57,42 @@ function forgotDialog(initial) {
 export function newPasswordDialog() {
   return openDialog((close) => {
     const Inner = () => {
-      const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
+      const recovery = !!getState().cloud?.recovery;
+      const [cur, setCur] = useState(''); const [pw, setPw] = useState(''); const [pw2, setPw2] = useState('');
       const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
       const save = async () => {
+        if (!recovery && !cur) return setErr(t('auth.err.required'));
         if (pw.length < 6) return setErr(t('auth.err.weakPassword'));
         if (pw !== pw2) return setErr(t('auth.err.mismatch'));
         setBusy(true);
-        try { await cloud.setNewPassword(pw); snack(t('auth.pwChanged')); close(true); } catch (e) { setErr(t(cloud.errKey(e))); setBusy(false); }
+        try { await cloud.setNewPassword(pw, cur); snack(t('auth.pwChanged')); close(true); } catch (e) { setErr(t(cloud.errKey(e))); setBusy(false); }
       };
       return html`<div class="icon-head"><${Icon} n="password" size=${36} /></div>
         <div class="headline-s" style="text-align:center">${t('auth.newPwTitle')}</div>
+        ${!recovery && html`<${Field} label=${t('auth.currentPw')} type="password" value=${cur} onInput=${setCur} autocomplete="current-password" />`}
         <${Field} label=${t('auth.newPw')} type="password" value=${pw} onInput=${setPw} autocomplete="new-password" hint=${t('auth.pwHint')} />
         <${Field} label=${t('auth.newPw2')} type="password" value=${pw2} onInput=${setPw2} autocomplete="new-password" error=${err} onEnter=${save} />
-        <div class="actions"><${Btn} kind="text" onClick=${() => { cloud.setNewPassword && update((s) => { s.cloud = { ...s.cloud, recovery: false }; }); close(); }}>${t('common.cancel')}<//><${Btn} kind="filled" disabled=${busy} onClick=${save}>${t('common.save')}<//></div>`;
+        <div class="actions"><${Btn} kind="text" onClick=${() => { update((s) => { s.cloud = { ...s.cloud, recovery: false }; }); close(); }}>${t('common.cancel')}<//><${Btn} kind="filled" disabled=${busy} onClick=${save}>${t('common.save')}<//></div>`;
+    };
+    return html`<${Inner} />`;
+  });
+}
+
+/** v1.2.0: delete the account for good (asks for the password). */
+function deleteAccountDialog() {
+  return openDialog((close) => {
+    const Inner = () => {
+      const [pw, setPw] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+      const del = async () => {
+        if (!pw) return setErr(t('auth.err.required'));
+        setBusy(true);
+        try { await cloud.deleteAccount(pw); snack(t('profile.deleted')); close(true); } catch (e) { setErr(t(cloud.errKey(e))); setBusy(false); }
+      };
+      return html`<div class="icon-head"><${Icon} n="person_remove" size=${36} /></div>
+        <div class="headline-s" style="text-align:center">${t('profile.deleteQ')}</div>
+        <div class="body-m muted" style="text-align:center">${t('profile.deleteText')}</div>
+        <${Field} label=${t('auth.currentPw')} type="password" value=${pw} onInput=${setPw} autocomplete="current-password" error=${err} onEnter=${del} />
+        <div class="actions"><${Btn} kind="text" onClick=${() => close()}>${t('common.cancel')}<//><${Btn} kind="danger" disabled=${busy} onClick=${del}>${t('profile.deleteAccount')}<//></div>`;
     };
     return html`<${Inner} />`;
   });
@@ -160,7 +183,7 @@ function Friends() {
     </div>
     ${incoming.length > 0 && html`<div class="label-l muted">${t('friends.incoming')}</div>
       <div class="list">${incoming.map((f) => html`<div class="list-item" style="cursor:default">
-        <${Avatar} p=${friendPlayer(f)} /><div class="grow title-s">${f.name}</div>
+        <${Avatar} p=${friendPlayer(f)} /><div class="grow" style="min-width:0"><div class="title-s ellipsis">${f.name}</div>${f.username && html`<div class="meta ellipsis">@${f.username}</div>`}</div>
         <${Btn} kind="filled" size="s" onClick=${() => cloud.acceptFriend(f.fid).then(() => snack(t('friends.accepted', { name: f.name }))).catch((e) => snack(t(cloud.errKey(e))))}>${t('friends.accept')}<//>
         <${IconBtn} icon="close" title=${t('friends.decline')} onClick=${() => cloud.removeFriend(f.fid).catch(() => {})} />
       </div>`)}</div>`}
@@ -288,6 +311,7 @@ export function Profile({ tab: tab0, pid } = {}) {
     <div class="setting"><${Icon} n="alternate_email" /><div class="grow"><div class="title-s">${t('auth.username')}</div><div class="body-s muted">@${acc.username} · ${t('profile.usernameSub')}</div></div><${Btn} kind="tonal" size="s" onClick=${changeUsernameDialog}>${t('common.edit')}<//></div>
     <div class="setting"><${Icon} n="password" /><div class="grow title-s">${t('profile.changePw')}</div><${Btn} kind="tonal" size="s" onClick=${() => newPasswordDialog()}>${t('common.edit')}<//></div>
     <div class="setting"><${Icon} n="logout" /><div class="grow title-s">${t('profile.signOut')}</div><${Btn} kind="danger" size="s" onClick=${async () => { if (await confirmDialog({ title: t('profile.signOutQ'), text: t('profile.signOutText'), ok: t('profile.signOut'), cancel: t('common.cancel') })) { await cloud.signOut(); snack(t('profile.signedOut')); } }}>${t('profile.signOut')}<//></div>
+    <div class="setting"><${Icon} n="person_remove" /><div class="grow"><div class="title-s">${t('profile.deleteAccount')}</div><div class="body-s muted">${t('profile.deleteSub')}</div></div><${Btn} kind="danger" size="s" onClick=${deleteAccountDialog}>${t('common.delete')}<//></div>
   </div>`;
   // friends (or sign-in) panel; friends open their own page with their stats
   const social = !cloud.cloudEnabled() ? html`<div class="card row"><${Icon} n="cloud_off" /><div class="grow body-m">${t('profile.noCloud')}</div></div>`

@@ -30,4 +30,4 @@ export function countryList(lang) {
 
 export const flagUrl = (code) => `https://cdn.jsdelivr.net/npm/flag-icons@7.2.3/flags/1x1/${code.toLowerCase()}.svg`;
 
-export const Flag = ({ code, cls = '' }) => (isCountry(code) ? html`<img class=${'flag ' + cls} src=${flagUrl(code)} alt=${code} loading="lazy" decoding="async" draggable="false" />` : null);
+export const Flag = ({ code, cls = '' }) => (isCountry(code) ? html`<img class=${"flag " + cls} src=${flagUrl(code)} alt=${code} crossorigin="anonymous" loading="lazy" decoding="async" draggable="false" />` : null);
