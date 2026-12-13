@@ -1,4 +1,4 @@
--- ninedarter — Supabase schema (v1.0.1)
+-- ninedarter — Supabase schema (v1.0.1 … v1.2.0)
 -- Supabase Dashboard → SQL Editor → New query → bu dosyanın tamamını yapıştırıp "Run".
 -- Safe to run more than once.
 
@@ -141,3 +141,141 @@ grant update (read_at) on public.messages to authenticated;
 alter table public.profiles add column if not exists country text;
 alter table public.profiles drop constraint if exists country_code;
 alter table public.profiles add constraint country_code check (country is null or country ~ '^[A-Z]{2}(-[A-Z]{3})?$');
+
+-- ---------------------------------------------------------------------------
+-- v1.2.0 security migration (applied to the live project on 2026-12-13)
+begin;
+
+-- ---------- 1. friendships: who may change what ----------
+-- Clients may only send {requester, addressee} and later flip status to 'accepted'.
+revoke insert, update on public.friendships from authenticated, anon;
+grant insert (requester, addressee) on public.friendships to authenticated;
+grant update (status) on public.friendships to authenticated;
+
+drop policy if exists "accept requests" on public.friendships;
+create policy "accept requests" on public.friendships for update to authenticated
+  using (addressee = auth.uid() and status = 'pending')
+  with check (addressee = auth.uid() and status = 'accepted');
+
+-- accepted_at / created_at are set by the server, never by the client
+create or replace function public.friendship_stamp() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.created_at := now(); new.accepted_at := null; new.status := 'pending';
+  elsif new.status = 'accepted' and old.status <> 'accepted' then
+    new.accepted_at := now();
+  end if;
+  return new;
+end $$;
+drop trigger if exists friendship_stamp on public.friendships;
+create trigger friendship_stamp before insert or update on public.friendships
+  for each row execute function public.friendship_stamp();
+
+-- ---------- 2. are_friends: only answers about yourself ----------
+create or replace function public.are_friends(a uuid, b uuid) returns boolean
+language sql security definer set search_path = public stable as $$
+  select auth.uid() in (a, b) and exists (select 1 from public.friendships f where f.status = 'accepted'
+    and ((f.requester = a and f.addressee = b) or (f.requester = b and f.addressee = a)));
+$$;
+revoke execute on function public.are_friends(uuid, uuid) from public, anon;
+grant execute on function public.are_friends(uuid, uuid) to authenticated;
+
+-- ---------- 3. messages: sender, recipient and body only; server sets the times ----------
+revoke insert on public.messages from authenticated, anon;
+grant insert (sender, recipient, body) on public.messages to authenticated;
+
+-- ---------- 4. rate limits (anti-spam) ----------
+create or replace function public.rate_limit_messages() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  new.created_at := now(); new.read_at := null;
+  if (select count(*) from public.messages where sender = new.sender and created_at > now() - interval '1 minute') >= 20 then
+    raise exception 'rate limit: too many messages' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists rate_limit_messages on public.messages;
+create trigger rate_limit_messages before insert on public.messages
+  for each row execute function public.rate_limit_messages();
+
+create or replace function public.rate_limit_friend_requests() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.friendships where requester = new.requester and created_at > now() - interval '1 hour') >= 30 then
+    raise exception 'rate limit: too many friend requests' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+drop trigger if exists rate_limit_friend_requests on public.friendships;
+create trigger rate_limit_friend_requests before insert on public.friendships
+  for each row execute function public.rate_limit_friend_requests();
+
+-- ---------- 5. matches: only you and your friends as participants, bounded size ----------
+drop policy if exists "insert own matches" on public.matches;
+create policy "insert own matches" on public.matches for insert to authenticated
+with check (
+  owner = auth.uid()
+  and pg_column_size(data) < 524288
+  and not exists (select 1 from unnest(participants) p where p <> auth.uid() and not public.are_friends(auth.uid(), p))
+);
+drop policy if exists "update own matches" on public.matches;
+create policy "update own matches" on public.matches for update to authenticated
+using (owner = auth.uid())
+with check (
+  owner = auth.uid()
+  and pg_column_size(data) < 524288
+  and not exists (select 1 from unnest(participants) p where p <> auth.uid() and not public.are_friends(auth.uid(), p))
+);
+
+-- ---------- 6. profiles: only these columns, photo only from your own storage folder ----------
+revoke update on public.profiles from authenticated, anon;
+grant update (username, display_name, avatar_url, country, stats, updated_at) on public.profiles to authenticated;
+
+alter table public.profiles drop constraint if exists avatar_url_own;
+alter table public.profiles add constraint avatar_url_own check (
+  avatar_url is null
+  or avatar_url like 'https://hfbhaonenadlkxrkttjm.supabase.co/storage/v1/object/public/avatars/' || id::text || '/%'
+) not valid;
+
+alter table public.profiles drop constraint if exists stats_shape;
+alter table public.profiles add constraint stats_shape check (
+  jsonb_typeof(stats) = 'object' and pg_column_size(stats) < 4096
+) not valid;
+
+-- ---------- 7. avatar bucket: small images only ----------
+update storage.buckets
+   set file_size_limit = 1048576, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
+ where id = 'avatars';
+-- the app lists your own folder to delete old photo files
+drop policy if exists "avatar list own folder" on storage.objects;
+create policy "avatar list own folder" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- 8. delete my account (KVKK / GDPR) ----------
+-- The app removes the photo files through the Storage API first, then calls this.
+-- profiles, friendships, messages and matches go with it (on delete cascade).
+create or replace function public.delete_my_account() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+commit;
+
+-- ---------- After running: checks (read-only, run one at a time) ----------
+-- a) Existing photos that point anywhere else (should return 0 rows; if not, set those avatar_url to null):
+--    select id, username, avatar_url from public.profiles
+--     where avatar_url is not null
+--       and avatar_url not like 'https://hfbhaonenadlkxrkttjm.supabase.co/storage/v1/object/public/avatars/' || id::text || '/%';
+-- b) Matches listing someone who is not the owner's friend (possible injected rows):
+--    select m.id, m.owner, m.participants, m.played_at from public.matches m
+--     where exists (select 1 from unnest(m.participants) p where p <> m.owner and not exists (
+--       select 1 from public.friendships f where f.status = 'accepted'
+--         and ((f.requester = m.owner and f.addressee = p) or (f.requester = p and f.addressee = m.owner))));
+-- c) When (a) is clean, make the photo rule cover old rows too:
+--    alter table public.profiles validate constraint avatar_url_own;
+--    alter table public.profiles validate constraint stats_shape;
