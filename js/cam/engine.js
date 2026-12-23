@@ -1,4 +1,4 @@
-// v1.3.1 camera scoring — camera stream, frame loop and shared state. All pictures are processed on this device.
+// v1.2.2 camera scoring — camera stream, frame loop and shared state. All pictures are processed on this device.
 import { useState, useEffect } from '../../vendor/preact-htm.js';
 import { getState, update } from '../store.js';
 import { Tracker, buildMap, cameraPose, fromCorners, snapCorners, scoreCorners, findBoard, validCorners, warp, project, EXT, SIZE } from './vision.js';

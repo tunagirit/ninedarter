@@ -5,7 +5,7 @@ import * as V from '../js/cam/vision.js';
 import { segmentAt } from '../js/darts.js';
 import { top, scene } from './shadow-sim.js';
 
-// ---------- v1.3.1: sert ışık, gölgeler, hızlı toplama, çarpılan kamera ----------
+// ---------- v1.2.2: sert ışık, gölgeler, hızlı toplama, çarpılan kamera ----------
 const EYES = [[-868, -742, 1921], [907, -404, 1680], [-400, -600, 1200], [600, -100, 900]];
 for (const kind of ['one', 'line', 'two']) test(`sert gölgeler (${kind}): gölge ok sanılmaz, uç doğru yerde`, () => {
   let ok = 0, all = 0, far = 0;

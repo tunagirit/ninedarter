@@ -1,4 +1,4 @@
-// v1.3.1 camera scoring — the vision part. Pure maths on pixel arrays (no DOM), so it also runs in the node tests.
+// v1.2.2 camera scoring — the vision part. Pure maths on pixel arrays (no DOM), so it also runs in the node tests.
 //
 // Coordinates: "board" = millimetres from the bull, x to the right, y up. "image" = pixels of the camera frame.
 // "canonical" = the board seen straight from the front, SIZE x SIZE pixels, 1 px = 1 mm.

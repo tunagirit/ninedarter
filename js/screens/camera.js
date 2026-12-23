@@ -1,4 +1,4 @@
-// v1.3.1 camera scoring — setup wizard, the panel shown during a game and the "where did it land?" dialog.
+// v1.2.2 camera scoring — setup wizard, the panel shown during a game and the "where did it land?" dialog.
 import { html, useState, useEffect, useRef } from '../../vendor/preact-htm.js';
 import { useStore, update, getState } from '../store.js';
 import { t } from '../i18n.js';

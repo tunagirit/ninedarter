@@ -141,7 +141,7 @@ const tr = {
   'game.marksTo': 'İşaret kime yazılsın', 'gs.boardNoBots': 'Tahtaya tıklama sırasız çalışır, bu yüzden yalnızca botsuz maçlarda kullanılabilir.', 'game.legStats': 'Leg {n} durumu', 'game.closed': 'Kapalı',
   // v1.1.6
   'settings.keyboard': 'Klavye', 'game.akyakaNext': 'Akyaka sırayla oynanır: önce {n}', 'settings.contact': 'Öneri, hata bildirimi ve iş birliği için Instagram’dan @renstekk ya da info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Skoru yaz',
-  // v1.3.0 camera scoring
+  // v1.2.1 camera scoring
   'cam.holdT': 'Sabit dur, başlıyor…', 'cam.holdS': 'Telefonu yerine koyup bırak. Sallanma bitince kendiliğinden başlar.', 'cam.started': 'Kamera hazır', 'cam.startNow': 'Hemen başla',
   'cam.title': 'Kamerayla otomatik skor', 'cam.intro': 'Telefonu tahtaya doğrult; oklar saplandıkça skor kendiliğinden yazılsın.', 'cam.tip1': 'Telefonu sehpa ya da rafla sabitle; tahtaya 20–45° yandan, alttan ya da üstten baksın.', 'cam.tip2': 'Tahtanın tamamı ve çevresinden bir karış görünsün.', 'cam.tip3': 'Tahta iyi ve eşit aydınlansın, sert gölge az olsun.', 'cam.tip4': 'Başlarken tahtada ok olmasın. Turun bitince okları çek, sıra kendiliğinden geçer.',
   'cam.share': 'Algılamayı geliştirmeye yardım et', 'cam.shareSub': 'Yalnızca tahtanın kırpılmış fotoğrafı ve ok konumu gönderilir. İstediğin an kapatıp silebilirsin.', 'cam.shareLogin': 'Göndermek için hesabınla giriş yapmış olman gerekir.', 'cam.beta': 'Görüntü bu cihazda işlenir. Beta: tek kamera her oku göremeyebilir; yanlış okunan oka dokunup düzeltebilirsin, uygulama bundan öğrenir.',
@@ -293,7 +293,7 @@ const en = {
   'game.marksTo': 'Who gets the marks', 'gs.boardNoBots': 'Tapping the board has no turns, so it is only available in matches without bots.', 'game.legStats': 'Leg {n} so far', 'game.closed': 'Closed',
   // v1.1.6
   'settings.keyboard': 'Keyboard', 'game.akyakaNext': 'Akyaka goes in order: {n} first', 'settings.contact': 'Ideas, bug reports and collaboration: @renstekk on Instagram or info@renstek.com', 'home.byRenstek': 'by renstek', 'game.typeScore': 'Type the score',
-  // v1.3.0 camera scoring
+  // v1.2.1 camera scoring
   'cam.holdT': 'Hold still, starting…', 'cam.holdS': 'Put the phone in place and let go. It starts by itself once it stands still.', 'cam.started': 'Camera ready', 'cam.startNow': 'Start now',
   'cam.title': 'Automatic camera scoring', 'cam.intro': 'Point the phone at the board and the score is entered as your darts land.', 'cam.tip1': 'Fix the phone on a tripod or shelf, looking at the board from 20–45° to the side, below or above.', 'cam.tip2': 'The whole board and a hand\'s width around it must be visible.', 'cam.tip3': 'Light the board well and evenly, with few hard shadows.', 'cam.tip4': 'Start with an empty board. After your visit pull the darts and the turn passes by itself.',
   'cam.share': 'Help improve the detection', 'cam.shareSub': 'Only the cropped picture of the board and the dart position are sent. You can turn this off and delete them at any time.', 'cam.shareLogin': 'You need to be signed in to send them.', 'cam.beta': 'The picture is processed on this device. Beta: one camera cannot see every dart; tap a wrong dart to correct it and the app learns from it.',

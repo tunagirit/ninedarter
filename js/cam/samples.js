@@ -1,11 +1,11 @@
-// v1.3.0 camera scoring — learning. Every confirmed or corrected dart teaches this device how far the tip really was from
+// v1.2.1 camera scoring — learning. Every confirmed or corrected dart teaches this device how far the tip really was from
 // the detected one. With permission (settings.camShare, off by default) the straightened board pictures of the darts are
 // also sent to the server, so that everybody's detection improves; no picture is kept or sent without it.
 import { getState, update } from '../store.js';
 import { sb } from '../cloud.js';
 
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-const PRIOR_N = 12, KEEP = 60, APP = '1.3.1';
+const PRIOR_N = 12, KEEP = 60, APP = '1.2.2';
 
 /** Length (mm) of the metal point the camera does not see: shared starting value + what was learned on this device. */
 export function learnedH0(s = getState().settings) {

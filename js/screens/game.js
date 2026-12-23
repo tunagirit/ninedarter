@@ -16,7 +16,7 @@ import { CamButton, closeCamera, useCamera } from './camera.js';
 export function Game() {
   const st = useStore();
   const a = st.active;
-  useEffect(() => closeCamera, []); // v1.3.0: leaving the match switches the camera off
+  useEffect(() => closeCamera, []); // v1.2.1: leaving the match switches the camera off
   if (!a) return null;
   if (a.type === 'x01') return html`<${X01Game} a=${a} />`;
   if (a.type === 'cricket') return html`<${CricketGame} a=${a} />`;
@@ -187,7 +187,7 @@ function X01Game({ a }) {
   const pl = config.players[cur];
   const isBot = !!pl.bot;
   const before = s.remaining[side];
-  // v1.3.0: the camera enters darts one by one, like the dart pad
+  // v1.2.1: the camera enters darts one by one, like the dart pad
   const cam = useCamera({ a, skip: isBot || s.finished, bull: s.bulloff ? (v) => bullOff(v) : null,
     done: (ds) => { const e = evaluateDarts(before, ds, s.rules, s.opened[side]); return ds.length >= 3 || e.bust || e.checkout; }, submit: (ds) => submit({ darts: ds }) });
   const mode = cam.on ? 'camera' : typed, pending = cam.on ? cam.darts : manual, perDart = mode === 'darts' || cam.on;
