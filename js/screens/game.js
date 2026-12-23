@@ -11,10 +11,12 @@ import { isValidVisitScore, minCheckoutDarts, checkoutRoute, evaluateDarts, dart
 import { callScore, callRequire, speak } from '../voice.js';
 import { modeName } from './common.js';
 import { StatsTable } from './statstable.js';
+import { CamButton, closeCamera, useCamera } from './camera.js';
 
 export function Game() {
   const st = useStore();
   const a = st.active;
+  useEffect(() => closeCamera, []); // v1.3.0: leaving the match switches the camera off
   if (!a) return null;
   if (a.type === 'x01') return html`<${X01Game} a=${a} />`;
   if (a.type === 'cricket') return html`<${CricketGame} a=${a} />`;
@@ -48,6 +50,7 @@ function GameTop({ a, sub, children, menu = {} }) {
     <div class="info"><div class="title-m">${modeName(a.type, a.config)}</div>${sub && html`<div class="body-s muted">${sub}</div>`}</div>
     <${IconBtn} icon="undo" title=${t('game.undo')} disabled=${!a.actions.length} onClick=${() => { haptic(15); if (undo()) snack(t('game.undone')); }} />
     ${children}
+    ${a.type !== 'c121' && html`<${CamButton} />`}
     <${IconBtn} icon="tune" title=${t('game.settings')} onClick=${() => gameSettingsDialog(a, menu)} />
   </div>`;
 }
@@ -173,10 +176,10 @@ function X01Game({ a }) {
   const { config } = a;
   const s = useMemo(() => X01.compute(config, a.actions), [a.actions]);
   const mstats = useMemo(() => X01.stats(s, config), [s]);
-  const [mode, setMode] = useState(set.inputMode);
+  const [typed, setMode] = useState(set.inputMode);
   const [entry, setEntry] = useState('');
   const [err, setErr] = useState(false);
-  const [pending, setPending] = useState([]);
+  const [manual, setPending] = useState([]);
   const [mult, setMult] = useState(1);
   const [locked, lock] = useLock();
   const cur = s.current;
@@ -184,10 +187,14 @@ function X01Game({ a }) {
   const pl = config.players[cur];
   const isBot = !!pl.bot;
   const before = s.remaining[side];
+  // v1.3.0: the camera enters darts one by one, like the dart pad
+  const cam = useCamera({ a, skip: isBot || s.finished, bull: s.bulloff ? (v) => bullOff(v) : null,
+    done: (ds) => { const e = evaluateDarts(before, ds, s.rules, s.opened[side]); return ds.length >= 3 || e.bust || e.checkout; }, submit: (ds) => submit({ darts: ds }) });
+  const mode = cam.on ? 'camera' : typed, pending = cam.on ? cam.darts : manual, perDart = mode === 'darts' || cam.on;
 
   useBot(a, s, () => X01.botAction(s, config));
   useEffect(() => { setPending([]); setEntry(''); setMult(1); }, [a.actions.length]);
-  useEffect(() => { if (set.inputMode !== mode) { setMode(set.inputMode); setPending([]); setEntry(''); setMult(1); } }, [set.inputMode]);
+  useEffect(() => { if (set.inputMode !== typed) { setMode(set.inputMode); setPending([]); setEntry(''); setMult(1); } }, [set.inputMode]);
 
   const fail = () => { setErr(true); haptic(60); setTimeout(() => setErr(false), 400); };
   const submit = (action) => afterPush(a, pushAction(action));
@@ -265,7 +272,7 @@ function X01Game({ a }) {
     if (e2.bust || e2.checkout || np.length === 3) lock(() => submit({ darts: np }), e2.bust || e2.checkout ? 600 : 350);
   };
 
-  const dartsLeft = mode === 'darts' ? 3 - pending.length : 3;
+  const dartsLeft = perDart ? 3 - pending.length : 3;
   const bo = s.bulloff;
   const roundTxt = config.rounds ? ` · ${t('game.round')} ${bo ? config.rounds : Math.min(X01.roundsDone(s) + 1, config.rounds)}/${config.rounds}` : '';
   const sub = (config.sets ? `${t('game.set')} ${s.set} · ${t('game.leg')} ${s.leg}` : `${t('game.leg')} ${s.leg}`) + roundTxt + (bo ? ` · ${t('game.bulloff')}` : isTeamGame(config) ? ` · ${t('game.throwing', { name: pl.name })}` : '');
@@ -279,7 +286,7 @@ function X01Game({ a }) {
       <div class=${'players' + (many ? ' many' : '')}>
         ${s.sides.map((_, i) => {
           const active = i === side && !s.finished;
-          const rem = active && mode === 'darts' ? liveRem : s.remaining[i];
+          const rem = active && perDart ? liveRem : s.remaining[i];
           const route = active && !bo && set.hints && rem <= 170 ? checkoutRoute(rem, dartsLeft, config.out) : null;
           const myVisits = s.visits.filter((v) => v.s === i);
           const lastV = myVisits.at(-1);
@@ -303,7 +310,8 @@ function X01Game({ a }) {
             <button class="alt" onClick=${() => bullOff(0)}>${t('game.bullMiss')}</button>
             <button class="b" onClick=${() => bullOff(25)}>Bull</button>
             <button class="b red" onClick=${() => bullOff(50)}>${t('game.redBull')}</button>
-          </div>`) : mode === 'keyboard' ? html`
+            ${cam.panel}
+          </div>`) : cam.on ? cam.panel : mode === 'keyboard' ? html`
           <div class="quick">${[26, 45, 60, 81, 100, 140, 180].map((q) => html`<button disabled=${isBot || q > before} onClick=${() => { if (!isBot && !locked) ok(q); }}>${q}</button>`)}</div>
           <form class="kb-bar" onSubmit=${(e) => { e.preventDefault(); ok(); }}>
             <input ref=${kbRef} id="kb-score" class=${'kb-input' + (err ? ' err' : '')} type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="done" autocomplete="off" maxlength="3"
@@ -361,12 +369,15 @@ function bedChoiceDialog(d) {
 function CricketGame({ a }) {
   const { config } = a;
   const s = useMemo(() => CR.compute(config, a.actions), [a.actions]);
-  const [pending, setPending] = useState([]);
+  const [manual, setPending] = useState([]);
   const [mult, setMult] = useState(1);
   const [locked, lock] = useLock();
-  const view = useMemo(() => (pending.length ? CR.preview(config, a.actions, pending) : s), [s, pending]);
   const cur = s.current, side = s.side, pl = config.players[cur];
   const isBot = !!pl.bot;
+  const cam = useCamera({ a, skip: isBot || s.finished, bull: s.bulloff ? (v) => bullOff(v) : null, done: (ds) => ds.length >= 3 || !!CR.preview(config, a.actions, ds).legOver, submit: (ds) => submit(ds),
+    ask: s.mode !== 'fullboard' ? null : async (d) => { if (!CR.needsBedChoice(s, d)) return d; const c = await bedChoiceDialog(d); return { ...d, bed: c === 'bed' }; } });
+  const pending = cam.on ? cam.darts : manual;
+  const view = useMemo(() => (pending.length ? CR.preview(config, a.actions, pending) : s), [s, pending]);
   useBot(a, s, () => CR.botAction(s, config, a.actions));
   useEffect(() => { setPending([]); setMult(1); }, [a.actions.length]);
   const submit = (darts) => afterPush(a, pushAction({ darts }));
@@ -398,7 +409,7 @@ function CricketGame({ a }) {
   // v1.1.5b: tapping the board is always free (no turns), so it is offered only without bots (bots need turns)
   const hasBots = config.players.some((p) => p.bot);
   const canBoard = s.mode !== 'fullboard' && !hasBots;
-  const boardMode = canBoard && set.cricketInput === 'board';
+  const boardMode = canBoard && set.cricketInput === 'board' && !cam.on;
   // no bots -> free tapping without turns; with bots -> tap your marks on your turn, then Enter
   const freeTap = boardMode;
   // teams (free tapping): who gets the marks of each side, for the stats; tap a member avatar to switch
@@ -485,7 +496,8 @@ function CricketGame({ a }) {
             <button class="alt" onClick=${() => bullOff(0)}>${t('game.bullMiss')}</button>
             <button class="b" onClick=${() => bullOff(25)}>Bull</button>
             <button class="b red" onClick=${() => bullOff(50)}>${t('game.redBull')}</button>
-          </div>`
+          </div>${cam.panel}`
+        : cam.on ? cam.panel
         : boardMode ? html`
         <div class="board-stats">
           <div class="label-l">${t('game.legStats', { n: s.leg })}</div>
@@ -538,11 +550,15 @@ function PlayersProgress({ players, cur, value, max, right }) {
 function AtcGame({ a }) {
   const { config } = a;
   const s = useMemo(() => ATC.compute(config, a.actions), [a.actions]);
-  const [pending, setPending] = useState([]);
+  const [manual, setPending] = useState([]);
   const [locked, lock] = useLock();
   useEffect(() => setPending([]), [a.actions.length]);
   const cur = s.current;
   const stepOf = (h) => (h === true ? 1 : +h || 0);
+  // camera: compare each dart with the target it was thrown at
+  const toHits = (ds) => { let at = s.pos[cur]; return ds.map((d) => { const g = s.targets[at]; const ok = d.n === g && (config.mode === 'any' || d.m === (config.mode === 'treble' && g !== 25 ? 3 : 2)); if (!ok) return false; const st = config.skip && config.mode === 'any' && g !== 25 ? d.m : 1; at += st; return st === 1 && !config.skip ? true : st; }); };
+  const cam = useCamera({ a, skip: s.finished, done: (ds) => ds.length >= 3 || s.pos[cur] + toHits(ds).reduce((x, h) => x + stepOf(h), 0) >= s.targets.length, submit: (ds) => afterPush(a, pushAction({ hits: toHits(ds) })) });
+  const pending = cam.on ? toHits(cam.darts) : manual;
   const skip = !!config.skip && config.mode === 'any'; // double = 2 targets, treble = 3
   const pos = Math.min(s.targets.length, s.pos[cur] + pending.reduce((a, h) => a + stepOf(h), 0));
   const tgt = s.targets[Math.min(pos, s.targets.length - 1)];
@@ -562,13 +578,13 @@ function AtcGame({ a }) {
         ${config.players.length > 1 && html`<${PlayersProgress} players=${config.players} cur=${cur} value=${(i) => s.pos[i]} max=${s.targets.length} right=${(i) => targetLabel(s.targets[Math.min(s.pos[i], s.targets.length - 1)], config.mode)} />`}
         ${config.players.length === 1 && html`<div class="card"><${Wavy} value=${pos} max=${s.targets.length} /><div class="row between body-m muted" style="margin-top:8px"><span>${pos}/${s.targets.length}</span><span>${t('stats.hitPct')}: ${s.darts[cur] ? Math.round((s.hits[cur] / s.darts[cur]) * 100) : 0}%</span></div></div>`}
       </div>
-      <div class="input-panel">
+      <div class="input-panel">${cam.on ? cam.panel : html`
         <${DartSlots} darts=${pending} labels=${(h) => (skip && h ? ['', 'S', 'D', 'T'][stepOf(h)] : html`<${Icon} n=${h ? 'check' : 'close'} />`)} />
         <div class="hit-row">
           <button class="key big" onClick=${() => add(false)}><span class="row"><${Icon} n="close" /> ${t('game.miss')}</span></button>
           ${skip ? [1, 2, 3].map((k) => html`<button class=${'key ok big step' + k} disabled=${k > 1 && tgt === 25} onClick=${() => add(k)}>${[t('game.single'), t('game.double'), t('game.treble')][k - 1]}<small>+${k}</small></button>`)
             : html`<button class="key ok big" onClick=${() => add(true)}><span class="row"><${Icon} n="check" /> ${t('game.hit')}</span></button>`}
-        </div>
+        </div>`}
       </div>
     </div>
   </div>`;
@@ -582,6 +598,7 @@ function BobsGame({ a }) {
   const cur = s.current;
   const tgt = BOBS.targets[s.round[cur]] ?? 25;
   const lab = tgt === 25 ? 'Bull' : 'D' + tgt;
+  const cam = useCamera({ a, skip: s.finished, done: (ds) => ds.length >= 3, submit: (ds) => afterPush(a, pushAction({ hits: ds.filter((d) => d.n === tgt && d.m === 2).length })) });
   const go2 = (h) => { if (locked) return; haptic(h ? 20 : 8); lock(() => afterPush(a, pushAction({ hits: h })), 120); };
   return html`<div class="game">
     <${GameTop} a=${a} sub=${`${t('game.round')} ${Math.min(s.round[cur] + 1, 21)}/21`} />
@@ -590,11 +607,11 @@ function BobsGame({ a }) {
         <div class="big-target"><${Shape} name="flower" cls="deco" /><div class="label-l">${config.players[cur].name} · ${t('stats.score')} ${s.score[cur]}</div><div class="v">${lab}</div><div class="body-m">±${tgt === 25 ? 50 : tgt * 2}</div></div>
         <${PlayersProgress} players=${config.players} cur=${cur} value=${(i) => s.round[i]} max=${21} right=${(i) => (s.out[i] ? '✕ ' : '') + s.score[i]} />
       </div>
-      <div class="input-panel">
+      <div class="input-panel">${cam.on ? cam.panel : html`
         <div class="label-l muted" style="text-align:center">${t('game.hitsQ')}</div>
         <div class="keypad row1 cols4">
           ${[0, 1, 2, 3].map((h) => html`<button class=${'key big' + (h ? ' ok' : ' alt')} onClick=${() => go2(h)}>${h}</button>`)}
-        </div>
+        </div>`}
       </div>
     </div>
   </div>`;
@@ -609,6 +626,8 @@ function CheckoutGame({ a }) {
   const route = checkoutRoute(tgt, 3, 'double') || [];
   const hits = s.results.filter((r) => r.ok).length;
   const res = (ok, darts) => { if (locked) return; haptic(ok ? 25 : 8); lock(() => afterPush(a, pushAction({ ok, darts })), 120); };
+  const tryOut = (ds) => evaluateDarts(tgt, ds, { in: 'straight', out: 'double' });
+  const cam = useCamera({ a, skip: s.finished, done: (ds) => { const e = tryOut(ds); return ds.length >= 3 || e.bust || e.checkout; }, submit: (ds) => { const e = tryOut(ds); afterPush(a, pushAction({ ok: e.checkout, darts: e.checkout ? e.dartsUsed : 3 })); } });
   return html`<div class="game">
     <${GameTop} a=${a} sub=${`${Math.min(s.idx + 1, s.seq.length)}/${s.seq.length} · ✓ ${hits}`} />
     <div class="game-body">
@@ -618,12 +637,12 @@ function CheckoutGame({ a }) {
         <div class="card"><${Wavy} value=${s.idx} max=${s.seq.length} />
           <div class="row wrap" style="gap:6px;margin-top:12px">${s.results.map((r) => html`<span class=${'badge' + (r.ok ? ' win' : '')}>${r.target}</span>`)}</div></div>
       </div>
-      <div class="input-panel">
+      <div class="input-panel">${cam.on ? cam.panel : html`
         <div class="label-l muted" style="text-align:center">${t('game.finishedWith')}</div>
         <div class="keypad row1">
           ${[1, 2, 3].map((d) => html`<button class="key ok" onClick=${() => res(true, d)} disabled=${route.length > d}>${d} <span class="label-l" style="margin-left:4px">${t('stats.dartsShort')}</span></button>`)}
         </div>
-        <button class="key alt" onClick=${() => res(false, 3)}><span class="row"><${Icon} n="close" /> ${t('game.missed')}</span></button>
+        <button class="key alt" onClick=${() => res(false, 3)}><span class="row"><${Icon} n="close" /> ${t('game.missed')}</span></button>`}
       </div>
     </div>
   </div>`;
@@ -663,6 +682,7 @@ function DoublesGame({ a }) {
   const [locked, lock] = useLock();
   const cur = s.current;
   const tgt = s.targets[Math.min(s.round[cur], s.targets.length - 1)];
+  const cam = useCamera({ a, skip: s.finished, done: (ds) => ds.length >= 3, submit: (ds) => afterPush(a, pushAction({ hits: ds.filter((d) => d.n === tgt && d.m === 2).length })) });
   const go2 = (h) => { if (locked) return; haptic(h ? 20 : 8); lock(() => afterPush(a, pushAction({ hits: h })), 120); };
   return html`<div class="game">
     <${GameTop} a=${a} sub=${`${Math.min(s.round[cur] + 1, 21)}/21`} />
@@ -671,11 +691,11 @@ function DoublesGame({ a }) {
         <div class="big-target"><${Shape} name="clover" cls="deco" /><div class="label-l">${config.players[cur].name} · ${t('stats.hits')} ${s.hits[cur]}</div><div class="v">${tgt === 25 ? 'Bull' : 'D' + tgt}</div></div>
         <${PlayersProgress} players=${config.players} cur=${cur} value=${(i) => s.round[i]} max=${21} right=${(i) => s.hits[i]} />
       </div>
-      <div class="input-panel">
+      <div class="input-panel">${cam.on ? cam.panel : html`
         <div class="label-l muted" style="text-align:center">${t('game.hitsQ')}</div>
         <div class="keypad row1 cols4">
           ${[0, 1, 2, 3].map((h) => html`<button class=${'key big' + (h ? ' ok' : ' alt')} onClick=${() => go2(h)}>${h}</button>`)}
-        </div>
+        </div>`}
       </div>
     </div>
   </div>`;
@@ -685,11 +705,14 @@ function DoublesGame({ a }) {
 function ShanghaiGame({ a }) {
   const { config } = a;
   const s = useMemo(() => SHA.compute(config, a.actions), [a.actions]);
-  const [pending, setPending] = useState([]);
+  const [manual, setPending] = useState([]);
   const [locked, lock] = useLock();
   useEffect(() => setPending([]), [a.actions.length]);
   const cur = s.current;
   const tgt = Math.min(s.round[cur] + 1, s.rounds);
+  const toM = (ds) => ds.map((d) => ({ m: d.n === tgt ? d.m : 0 }));
+  const cam = useCamera({ a, skip: s.finished, done: (ds) => ds.length >= 3, submit: (ds) => afterPush(a, pushAction({ darts: toM(ds) })) });
+  const pending = cam.on ? toM(cam.darts) : manual;
   const add = (m) => {
     if (locked || pending.length >= 3) return;
     haptic(m ? 15 : 8);
@@ -706,7 +729,7 @@ function ShanghaiGame({ a }) {
         <div class="big-target"><${Shape} name="sunny" cls="deco" /><div class="label-l">${config.players[cur].name} · ${t('stats.score')} ${s.score[cur] + live}</div><div class="v">${tgt}</div><div class="body-m">${t('game.shanghaiHint')}</div></div>
         <${PlayersProgress} players=${config.players} cur=${cur} value=${(i) => s.round[i]} max=${s.rounds} right=${(i) => s.score[i]} />
       </div>
-      <div class="input-panel">
+      <div class="input-panel">${cam.on ? cam.panel : html`
         <${DartSlots} darts=${pending} labels=${lab} />
         <div class="keypad row1 cols4">
           <button class="key alt" onClick=${() => add(0)}>${t('game.miss')}</button>
@@ -714,7 +737,7 @@ function ShanghaiGame({ a }) {
           <button class="key" style="background:var(--secondary-container);color:var(--on-secondary-container)" onClick=${() => add(2)}>D${tgt}</button>
           <button class="key" style="background:var(--tertiary-container);color:var(--on-tertiary-container)" onClick=${() => add(3)}>T${tgt}</button>
         </div>
-        <button class="key alt slim" onClick=${() => setPending(pending.slice(0, -1))} disabled=${!pending.length}><${Icon} n="backspace" /></button>
+        <button class="key alt slim" onClick=${() => setPending(pending.slice(0, -1))} disabled=${!pending.length}><${Icon} n="backspace" /></button>`}
       </div>
     </div>
   </div>`;

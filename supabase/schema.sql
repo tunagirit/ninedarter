@@ -279,3 +279,69 @@ commit;
 -- c) When (a) is clean, make the photo rule cover old rows too:
 --    alter table public.profiles validate constraint avatar_url_own;
 --    alter table public.profiles validate constraint stats_shape;
+
+-- ====================================================================================================
+-- v1.3.0: camera scoring — dart samples that players choose to share (opt-in, off by default)
+-- Pictures are private: only the owner (and the project owner in the dashboard) can read them.
+-- ====================================================================================================
+begin;
+
+create table if not exists public.cam_samples (
+  id uuid primary key,
+  owner uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  corrected boolean not null,
+  n smallint not null check (n between 0 and 25),
+  m smallint not null check (m between 1 and 3),
+  tip_x real check (tip_x between -300 and 300),
+  tip_y real check (tip_y between -300 and 300),
+  h real check (h between -40 and 40),
+  guess jsonb check (guess is null or (jsonb_typeof(guess) = 'object' and octet_length(guess::text) < 600)),
+  pose jsonb check (pose is null or (jsonb_typeof(pose) = 'object' and octet_length(pose::text) < 300)),
+  image text check (image is null or image = owner::text || '/' || id::text || '.jpg'),
+  app text check (char_length(app) < 20)
+);
+create index if not exists cam_samples_owner on public.cam_samples (owner);
+alter table public.cam_samples enable row level security;
+revoke all on public.cam_samples from anon, authenticated;
+grant select, insert, delete on public.cam_samples to authenticated;
+
+-- limits per player: 5000 darts, 300 pictures (security definer: a policy may not query its own table)
+create or replace function public.cam_rows_ok() returns boolean language sql stable security definer set search_path = '' as $$
+  select count(*) < 5000 from public.cam_samples where owner = auth.uid() $$;
+create or replace function public.cam_files_ok() returns boolean language sql stable security definer set search_path = '' as $$
+  select count(*) < 300 from storage.objects where bucket_id = 'cam-samples' and (storage.foldername(name))[1] = auth.uid()::text $$;
+revoke execute on function public.cam_rows_ok(), public.cam_files_ok() from public, anon;
+grant execute on function public.cam_rows_ok(), public.cam_files_ok() to authenticated;
+
+drop policy if exists "cam samples insert own" on public.cam_samples;
+create policy "cam samples insert own" on public.cam_samples for insert to authenticated with check (owner = auth.uid() and public.cam_rows_ok());
+drop policy if exists "cam samples read own" on public.cam_samples;
+create policy "cam samples read own" on public.cam_samples for select to authenticated using (owner = auth.uid());
+drop policy if exists "cam samples delete own" on public.cam_samples;
+create policy "cam samples delete own" on public.cam_samples for delete to authenticated using (owner = auth.uid());
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cam-samples', 'cam-samples', false, 262144, array['image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = 262144, allowed_mime_types = array['image/jpeg'];
+drop policy if exists "cam pictures upload own folder" on storage.objects;
+create policy "cam pictures upload own folder" on storage.objects for insert to authenticated
+  with check (bucket_id = 'cam-samples' and (storage.foldername(name))[1] = auth.uid()::text and public.cam_files_ok());
+drop policy if exists "cam pictures list own folder" on storage.objects;
+create policy "cam pictures list own folder" on storage.objects for select to authenticated
+  using (bucket_id = 'cam-samples' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "cam pictures delete own folder" on storage.objects;
+create policy "cam pictures delete own folder" on storage.objects for delete to authenticated
+  using (bucket_id = 'cam-samples' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- What everybody's darts taught us, as one number: the median over players of each player's average.
+-- Given out only when at least 3 players with 20+ darts took part, so nobody can be singled out or steer it alone.
+create or replace function public.cam_tuning() returns json language sql stable security definer set search_path = '' as $$
+  with p as (select owner, avg(h) as h, count(*) as c from public.cam_samples where h is not null group by owner having count(*) >= 20)
+  select case when count(*) >= 3
+    then json_build_object('h0', round((percentile_cont(0.5) within group (order by h))::numeric, 2), 'darts', sum(c))
+    else json_build_object('h0', 0, 'darts', 0) end from p $$;
+revoke execute on function public.cam_tuning() from public;
+grant execute on function public.cam_tuning() to anon, authenticated;
+
+commit;

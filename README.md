@@ -52,6 +52,7 @@
 | 🤖 **Bots** | 11 levels, from ~25 to ~107 average, throwing on real board geometry and following checkout routes. |
 | 📊 **Stats** | 3-dart average, first 9, checkout %, best leg, high finish, ton counts, cricket MPR, records and trend charts. |
 | 👥 **Friends** | Account, profile photo, cloud sync, friends, shared match history, messages and notifications. |
+| 📷 **Automatic camera scoring** (beta) | Point your phone at the board: it finds the board, counts your darts and passes the turn when you pull them. Pictures are processed on the device; correcting a dart teaches it. |
 | 🗣️ **Caller** | Checkout hints and a voice that calls your scores — *“One hundred and eighty!”* |
 | 🎨 **Design** | Material 3 Expressive: dynamic colour, expressive shapes, spring motion, light & dark themes. |
 | 📴 **Offline** | Install it as an app; it works without internet and without an account. |
@@ -80,6 +81,7 @@
 | 🤖 **Botlar** | 11 seviye, ~25'ten ~107 ortalamaya; gerçek tahta geometrisinde atar, checkout rotalarını izler. |
 | 📊 **İstatistik** | 3 dart ortalaması, ilk 9, checkout %, en iyi leg, en yüksek bitiriş, 100+/140+/180, Cricket MPR, rekorlar ve gelişim grafikleri. |
 | 👥 **Arkadaşlar** | Hesap, profil fotoğrafı, bulut senkronizasyonu, arkadaşlar, ortak maç geçmişi, mesajlar ve bildirimler. |
+| 📷 **Kamerayla otomatik skor** (beta) | Telefonu tahtaya doğrult: tahtayı kendisi bulur, okları sayar, okları çekince sırayı geçirir. Görüntü cihazda işlenir; yanlış okunan oku düzelttikçe öğrenir. |
 | 🗣️ **Sesli anons** | Checkout önerileri ve skoru okuyan ses — *“One hundred and eighty!”* |
 | 🎨 **Tasarım** | Material 3 Expressive: dinamik renk, ifadeli şekiller, yaylı hareketler, açık ve koyu tema. |
 | 📴 **İnternetsiz** | Uygulama olarak yükle; internet ve hesap olmadan da çalışır. |

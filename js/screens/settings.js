@@ -5,6 +5,7 @@ import { Icon, Btn, Seg, Switch, Slider, confirmDialog, snack, openDialog } from
 import { availableVoices, speak } from '../voice.js';
 import { TopBar } from './common.js';
 import { OfflinePlayers } from './players.js';
+import { deleteSamples, clearQueue } from '../cam/samples.js';
 
 const HUES = [50, 25, 350, 320, 285, 250, 220, 180, 150, 95];
 
@@ -86,6 +87,13 @@ export function Settings() {
         <${Seg} size="s" value=${s.botSpeed} onChange=${(v) => set('botSpeed', v)} options=${[{ value: 1600, label: t('settings.slow') }, { value: 900, label: t('settings.normal') }, { value: 300, label: t('settings.fast') }]} /></div>
     </div>
 
+    <div class="title-m section-title" style="margin:8px 4px 0">${t('cam.title')}</div>
+    <div class="list">
+      <${Row} icon="volunteer_activism" title=${t('cam.share')} sub=${t('cam.shareSub')}><${Switch} checked=${s.camShare === true} onChange=${(v) => { set('camShare', v); if (!v) clearQueue(); }} label=${t('cam.share')} /><//>
+      <${Row} icon="model_training" title=${t('cam.learned')} sub=${t('cam.learnedSub', { n: (s.camLearn || []).length })}><${Btn} kind="tonal" size="xs" disabled=${!(s.camLearn || []).length} onClick=${() => { set('camLearn', []); snack(t('cam.learnReset')); }}>${t('settings.reset')}<//><//>
+      ${st.account && html`<${Row} icon="delete" title=${t('cam.delete')} sub=${t('cam.deleteSub')}><${Btn} kind="tonal" size="xs" onClick=${async () => { if (!(await confirmDialog({ title: t('cam.deleteQ'), text: t('cam.deleteSub'), ok: t('common.delete'), cancel: t('common.cancel'), danger: true, icon: 'delete' }))) return; try { await deleteSamples(); snack(t('cam.deleted')); } catch { snack(t('cam.deleteFail')); } }}>${t('common.delete')}<//><//>`}
+    </div>
+
     <div class="title-m section-title" style="margin:8px 4px 0">${t('settings.offlinePlayers')}</div>
     <div class="body-s muted" style="margin:-4px 4px 0">${t('settings.offlinePlayersSub')}</div>
     <${OfflinePlayers} />
@@ -99,7 +107,7 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.2.0 · ${t('settings.about')}</span>
+      <span class="body-m muted">v1.3.0 · ${t('settings.about')}</span>
       <span class="by-renstek">by <img class="rs-mark" src="icons/renstek-mark.svg" alt="" width="20" height="20" /><b>renstek</b></span>
       <div class="row wrap" style="justify-content:center;gap:6px">
         <a class="btn tonal s" href="https://instagram.com/renstekk" target="_blank" rel="noopener"><${Icon} n="photo_camera" />@renstekk</a>

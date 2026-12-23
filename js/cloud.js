@@ -207,6 +207,7 @@ export async function deleteAccount(current) {
   const c = await sb();
   const uid = getState().account.uid;
   await removeAvatarFiles(c, uid).catch(() => {});
+  await (await import('./cam/samples.js')).deleteSamples().catch(() => {}); // v1.3.0: camera pictures I shared
   const { error } = await c.rpc('delete_my_account');
   if (error) throw error;
   await c.auth.signOut().catch(() => {});
