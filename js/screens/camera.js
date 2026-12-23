@@ -1,4 +1,4 @@
-// v1.3.0 camera scoring — setup wizard, the panel shown during a game and the "where did it land?" dialog.
+// v1.3.1 camera scoring — setup wizard, the panel shown during a game and the "where did it land?" dialog.
 import { html, useState, useEffect, useRef } from '../../vendor/preact-htm.js';
 import { useStore, update, getState } from '../store.js';
 import { t } from '../i18n.js';
@@ -38,42 +38,61 @@ const PlacePic = () => html`<svg class="cam-pic" viewBox="0 0 320 150" aria-hidd
   <circle cx="286" cy="62" r="9" class="man" /><path d="M286 74 v34 M286 84 l-22 -8 M286 108 l-9 26 M286 108 l9 26" class="manl" />
   <text x="112" y="93">20–45°</text><text x="182" y="132">60–120 cm</text></svg>`;
 
+const STEADY = 6; // looks in a row without movement (about two seconds) before the camera starts by itself
+
 function Wizard({ close }) {
   const st = useStore(), s = st.settings;
-  const [step, setStep] = useState('intro');        // intro | aim | fit
+  const [step, setStep] = useState(s.camSeen ? 'aim' : 'intro'); // intro (first time only) | aim | fit
   const [info, setInfo] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState(null);          // { pts, score, angle }
   const [torch, setTorch] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const pts = useRef(null), canvas = useRef(null), loupe = useRef(null), drag = useRef(-1), box = useRef(null), stepRef = useRef(step), hits = useRef(0), focus = useRef(null);
+  const pts = useRef(null), canvas = useRef(null), loupe = useRef(null), drag = useRef(-1), box = useRef(null), stepRef = useRef(step), hits = useRef(0), focus = useRef(null), shown = useRef(null), zoomed = useRef(false), started = useRef(false);
+  const [hold, setHold] = useState(0);               // how long the picture has been steady, 0..STEADY
   stepRef.current = step;
 
   const open = async (id) => {
-    setBusy(true); setErr(null); setFound(null);
-    try { const i = await cam.openCamera(id); if (i) { setInfo(i); setZoom(i.zoom?.value || 1); setTorch(false); setStep('aim'); } }
-    catch (e) { setErr(cam.errorKey(e)); }
+    setBusy(true); setErr(null); setFound(null); setHold(0); hits.current = 0; zoomed.current = false; pts.current = shown.current = null;
+    try { const i = await cam.openCamera(id); if (i) { setInfo(i); setZoom(i.zoom?.value || 1); setTorch(false); setStep('aim'); if (!getState().settings.camSeen) update((x) => { x.settings.camSeen = true; }); } }
+    catch (e) { setErr(cam.errorKey(e)); setStep('intro'); }
     setBusy(false);
   };
+  useEffect(() => { if (s.camSeen) open(); }, []); // the explanation is only needed once: next time the camera opens at once
   const angleOf = (p, w, h) => cameraPose(fromCorners(p), w, h).angle;
 
-  // look for the board about once a second while aiming
+  // A board that looks small is brought closer with the zoom of the camera: more detail, more exact tips.
+  const closer = (p, w, h) => {
+    const z = info?.zoom; if (!z || zoomed.current) return false;
+    zoomed.current = true;
+    const H = fromCorners(p); let k = 9;
+    for (let a = 0; a < 12; a++) { const q = project(H, Math.sin(a * 0.5236) * 250, Math.cos(a * 0.5236) * 250); k = Math.min(k, (w * 0.49) / Math.abs(q.x - w / 2), (h * 0.49) / Math.abs(q.y - h / 2)); }
+    const v = Math.min(z.max, 3, (z.value || 1) * k); if (v < (z.value || 1) * 1.2) return false;
+    setZoom(v); cam.camOption({ zoom: v }); return true;
+  };
+  // Hands-free: look for the board, wait until the phone is let go and stands still, start. Any movement starts the wait again.
   useEffect(() => {
-    if (step !== 'aim') return;
-    let on = true, id = 0;
+    if (step !== 'aim' || !info) return;
+    let on = true, id = 0, score = 0;
     const look = () => {
-      if (!on) return;
+      if (!on || started.current) return;
       const img = cam.grab();
       if (img) {
-        const f = findBoard(img), ok = f && f.score > 0.5 && validCorners(f.pts, img.width, img.height);
-        hits.current = ok ? hits.current + 1 : 0;
-        if (ok) { const r = snapCorners(img, f.pts); pts.current = r.pts; setFound({ score: r.score, angle: angleOf(r.pts, img.width, img.height), steady: hits.current > 1 }); }
-        else { pts.current = null; setFound(null); }
+        let r = pts.current && snapCorners(img, pts.current, [4, 2, 1, 0.4]);
+        if (!r || r.score < Math.max(0.5, score * 0.88)) { const f = findBoard(img); r = f && f.score > 0.5 && validCorners(f.pts, img.width, img.height) ? snapCorners(img, f.pts) : null; }
+        if (r && validCorners(r.pts, img.width, img.height)) {
+          const angle = angleOf(r.pts, img.width, img.height), still = pts.current && cam.fitShift(pts.current, r.pts) < 1.6;
+          score = r.score; pts.current = r.pts;
+          hits.current = still && r.score > 0.55 ? hits.current + 1 : 0;
+          if (hits.current === 2 && closer(r.pts, img.width, img.height)) { hits.current = 0; pts.current = null; }
+          setFound({ score: r.score, angle }); setHold(hits.current);
+          if (hits.current >= STEADY) return begin();
+        } else { pts.current = null; hits.current = 0; setFound(null); setHold(0); }
       }
-      id = setTimeout(look, 450);
+      id = setTimeout(look, 260);
     };
-    id = setTimeout(look, 300);
+    id = setTimeout(look, 250);
     return () => { on = false; clearTimeout(id); };
   }, [step, info]);
 
@@ -90,10 +109,15 @@ function Wizard({ close }) {
       box.current = { z: z / k, ox: ox / k, oy: oy / k, w: v.videoWidth, h: v.videoHeight };
       g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
       g.drawImage(v, ox, oy, v.videoWidth * z, v.videoHeight * z);
-      const p = pts.current, H = p && fromCorners(p); if (!H) return;
+      let p = pts.current; if (!p) { shown.current = null; return; }
+      if (stepRef.current === 'aim') { // the lines glide to the board instead of jumping from fit to fit
+        const o = shown.current, far = !o || Math.hypot(o[0].x - p[0].x, o[0].y - p[0].y) > v.videoWidth * 0.08;
+        p = shown.current = far ? p : o.map((q, i) => ({ x: q.x + (p[i].x - q.x) * 0.12, y: q.y + (p[i].y - q.y) * 0.12 }));
+      }
+      const H = fromCorners(p); if (!H) return;
       const at = (x, y) => { const q = project(H, x, y); return { x: ox + (q.x + 0.5) * z, y: oy + (q.y + 0.5) * z }; };
       const R0 = at(0, 0), R1 = at(0, 170), size = Math.hypot(R1.x - R0.x, R1.y - R0.y);
-      wires(g, at, { width: 1.2 * k, numbers: Math.max(9 * k, size * 0.12) });
+      wires(g, at, { color: stepRef.current === 'aim' && hits.current > 1 ? '#5be37d' : '#ffd54a', width: 1.2 * k, numbers: Math.max(9 * k, size * 0.12) });
       if (stepRef.current === 'fit') p.forEach((q, i) => {
         const x = ox + (q.x + 0.5) * z, y = oy + (q.y + 0.5) * z, on = drag.current === i;
         g.beginPath(); g.arc(x, y, (on ? 20 : 14) * k, 0, 7); g.lineWidth = 3 * k; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = 'rgba(255,140,40,.35)'; g.fill();
@@ -152,8 +176,10 @@ function Wizard({ close }) {
     else { const f = findBoard(img); if (f && f.score > 0.5) { pts.current = snapCorners(img, f.pts).pts; haptic(15); snack(t('cam.snapped')); } else snack(t('cam.snapFail')); }
   };
   const begin = () => {
+    if (started.current) return;
     const v = cam.camVideo(); if (!pts.current || !v?.videoWidth || !validCorners(pts.current, v.videoWidth, v.videoHeight)) return snack(t('cam.badFit'));
     if (s.camShare == null) update((x) => { x.settings.camShare = false; });
+    started.current = true; haptic(40); snack(t('cam.started'));
     cam.startScoring(pts.current, v.videoWidth, v.videoHeight, info?.id);
     close(true);
   };
@@ -177,17 +203,18 @@ function Wizard({ close }) {
   return html`<div class="cam-wiz live">
     <div class="cam-stage"><canvas ref=${canvas} class=${step === 'fit' ? 'drag' : ''} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}></canvas>
       <canvas ref=${loupe} class="cam-loupe"></canvas>
-      <div class="cam-top"><${IconBtn} icon="arrow_back" kind="tonal" title=${t('common.back')} onClick=${() => { if (step === 'fit') { hits.current = 0; setFound(null); setStep('aim'); } else { cam.stopCamera(); setStep('intro'); } }} />
+      <div class="cam-top"><${IconBtn} icon="arrow_back" kind="tonal" title=${t('common.back')} onClick=${() => { if (step === 'fit') { hits.current = 0; pts.current = null; setFound(null); setHold(0); setStep('aim'); } else { cam.stopCamera(); setStep('intro'); } }} />
         <span class="grow"></span>
         ${info?.torch && html`<${IconBtn} icon=${torch ? 'flashlight_on' : 'flashlight_off'} kind="tonal" title=${t('cam.torch')} onClick=${() => { cam.camOption({ torch: !torch }); setTorch(!torch); }} />`}
         ${step === 'aim' && info?.cams.length > 1 && html`<${IconBtn} icon="cameraswitch" kind="tonal" title=${t('cam.switch')} disabled=${busy} onClick=${flip} />`}</div>
     </div>
     <div class="cam-sheet">
       ${step === 'aim' ? html`
-        <div class="title-m">${t(found ? 'cam.foundT' : 'cam.searchT')}</div>
-        <div class=${'body-m' + (angleTip === 'cam.angleGood' || !found ? ' muted' : ' cam-warn')}>${found ? t(angleTip, { n: Math.round(found.angle) }) : t('cam.searchS')}</div>
+        <div class="title-l">${t(!info ? 'cam.opening' : !found ? 'cam.searchT' : hold > 1 ? 'cam.holdT' : 'cam.foundT')}</div>
+        <div class=${'body-m' + (angleTip === 'cam.angleGood' || !found ? ' muted' : ' cam-warn')}>${!found ? t('cam.searchS') : angleTip === 'cam.angleGood' ? t('cam.holdS') : t(angleTip, { n: Math.round(found.angle) })}</div>
+        <div class="cam-hold" role="progressbar" aria-valuemin="0" aria-valuemax=${STEADY} aria-valuenow=${hold}><i style=${`transform:scaleX(${Math.min(1, hold / STEADY)})`}></i></div>
         ${info?.zoom && html`<label class="cam-zoom"><${Icon} n="zoom_in" /><input type="range" min=${info.zoom.min} max=${info.zoom.max} step=${info.zoom.step} value=${zoom} aria-label="Zoom" onInput=${(e) => { setZoom(+e.target.value); cam.camOption({ zoom: +e.target.value }); }} /></label>`}
-        <div class="actions"><${Btn} kind="text" icon="touch_app" onClick=${manual}>${t('cam.manual')}<//><${Btn} kind="filled" icon="check" disabled=${!found?.steady} onClick=${() => { haptic(12); toFit(); }}>${t('common.continue')}<//></div>`
+        <div class="actions"><${Btn} kind="text" icon="touch_app" onClick=${manual}>${t('cam.manual')}<//><${Btn} kind="tonal" icon="play_arrow" disabled=${!found} onClick=${begin}>${t('cam.startNow')}<//></div>`
       : html`
         <div class="title-m">${t('cam.fitT')}</div>
         <div class="body-m muted">${t('cam.fitS')}</div>

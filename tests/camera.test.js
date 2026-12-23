@@ -40,3 +40,4 @@ test('üç ok, el, ışık değişimi ve okların çekilmesi', () => {
   show(render(cam, [], { ...O, seed: 11 })); assert.deepEqual(take(), ['takeout']);
   show(render(cam, [d[1]], { ...O, seed: 12 })); assert.deepEqual(take(), [dartLabel(segmentAt(d[1].x, d[1].y))], 'yeni tur sayılmaya devam eder');
 });
+

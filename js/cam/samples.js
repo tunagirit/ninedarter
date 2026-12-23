@@ -5,11 +5,11 @@ import { getState, update } from '../store.js';
 import { sb } from '../cloud.js';
 
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-const PRIOR_N = 12, KEEP = 60, APP = '1.3.0';
+const PRIOR_N = 12, KEEP = 60, APP = '1.3.1';
 
 /** Length (mm) of the metal point the camera does not see: shared starting value + what was learned on this device. */
 export function learnedH0(s = getState().settings) {
-  const base = clamp(+s.camPrior?.h0 || 0, 10), own = Array.isArray(s.camLearn) ? s.camLearn : [];
+  const base = clamp(+s.camPrior?.h0 || 0, 10), own = Array.isArray(s.camLearn2) ? s.camLearn2 : [];
   return clamp((base * PRIOR_N + own.reduce((a, b) => a + b, 0)) / (PRIOR_N + own.length), 12);
 }
 /** What h0 would have made this dart exact; null when the dart cannot tell (straight-on view, wild correction). */
@@ -28,7 +28,7 @@ export async function learn(darts, pose, toJpeg) {
   for (const d of darts) {
     if (!d.det && !d.tip) continue;
     const h = d.fixed ? (d.tip ? residual(d.det, d.h0, d.tip) : null) : residual(d.det, d.h0, d.det);
-    if (h != null) update((s) => { s.settings.camLearn = [...(s.settings.camLearn || []), Math.round(clamp(h, 20) * 10) / 10].slice(-KEEP); });
+    if (h != null) update((s) => { s.settings.camLearn2 = [...(s.settings.camLearn2 || []), Math.round(clamp(h, 20) * 10) / 10].slice(-KEEP); });
     if (!share) continue;
     const r1 = (v) => Math.round(v * 10) / 10;
     const row = { id: crypto.randomUUID(), corrected: !!d.fixed, n: d.n, m: d.m, h: h == null ? null : r1(h), app: APP,

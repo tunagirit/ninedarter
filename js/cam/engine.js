@@ -1,7 +1,7 @@
-// v1.3.0 camera scoring — camera stream, frame loop and shared state. All pictures are processed on this device.
+// v1.3.1 camera scoring — camera stream, frame loop and shared state. All pictures are processed on this device.
 import { useState, useEffect } from '../../vendor/preact-htm.js';
 import { getState, update } from '../store.js';
-import { Tracker, buildMap, cameraPose, fromCorners, snapCorners, scoreCorners, findBoard, warp, project, EXT, SIZE } from './vision.js';
+import { Tracker, buildMap, cameraPose, fromCorners, snapCorners, scoreCorners, findBoard, validCorners, warp, project, EXT, SIZE } from './vision.js';
 import { learnedH0 } from './samples.js';
 
 export const camSupported = () => !!navigator.mediaDevices?.getUserMedia;
@@ -16,7 +16,7 @@ export function useCam() { const [, r] = useState(0); useEffect(() => { const f 
 export function onCam(fn) { handlers.add(fn); return () => handlers.delete(fn); }
 const emit = (e) => [...handlers].forEach((f) => f(e));
 
-let stream = null, video = null, timer = 0, session = 0, cal = null, tracker = null, paused = false, waiting = false, restarting = false;
+let stream = null, video = null, timer = 0, session = 0, cal = null, tracker = null, paused = false, waiting = false, restarting = false, check = false, retryAt = 0, lost = null, oddSince = 0;
 const full = document.createElement('canvas'), crop = document.createElement('canvas');
 export const camVideo = () => video;
 export const calibration = () => cal;
@@ -28,7 +28,7 @@ export let viewN = 0;
 export async function openCamera(deviceId) {
   const my = ++session;
   closeStream();
-  const base = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+  const base = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
   const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }) } });
   if (my !== session) { s.getTracks().forEach((t) => t.stop()); return null; } // closed or switched while the permission dialog was open
   stream = s;
@@ -57,7 +57,7 @@ function closeStream() { const s = stream; stream = null; s?.getTracks().forEach
 async function revive() {
   if (!S.live || restarting) return;
   restarting = true;
-  try { if (!(await openCamera(cal?.deviceId))) return; recheck(); } catch (e) { fail(e); } finally { restarting = false; }
+  try { if (!(await openCamera(cal?.deviceId))) return; lost = null; retryAt = 0; oddSince = performance.now(); set({ status: 'moved', error: null }); } catch (e) { fail(e); } finally { restarting = false; }
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !S.live) return;
@@ -87,7 +87,7 @@ export function startScoring(pts, w, h, deviceId) {
   const img = grab();
   calibrate(pts, w, h, img ? scoreCorners(img, pts) : 0, deviceId);
   tracker = new Tracker({ pose: cal.pose, h0: learnedH0() });
-  waiting = false; paused = false; view = null;
+  waiting = false; paused = false; view = null; check = false; lost = null; oddSince = 0;
   update((s) => { s.settings.camCal = { pts, w, h }; });
   set({ status: 'init', live: true, dartsOnBoard: 0, moving: false, error: null });
   clearTimeout(timer); loop();
@@ -102,7 +102,7 @@ export function pauseCam(v) { paused = v; }
 /** The visit is entered. Darts still in the board must be pulled before the next player's darts count. */
 export function visitDone() { if (tracker?.darts.length) { waiting = true; set({ status: 'takeout' }); } }
 /** "The board is empty now": read the empty board again. */
-export function rezero() { if (!tracker) return; tracker.reset(); waiting = false; set({ status: 'init', dartsOnBoard: 0 }); }
+export function rezero() { if (!tracker) return; tracker.reset(); waiting = false; lost = null; set({ status: 'init', dartsOnBoard: 0 }); }
 export const setLearned = () => { if (tracker) tracker.h0 = learnedH0(); };
 
 function loop() {
@@ -112,49 +112,67 @@ function loop() {
 }
 function tick() {
   if (!tracker || !video?.videoWidth || document.hidden || S.status === 'error') return;
-  if (video.videoWidth !== cal.w || video.videoHeight !== cal.h) { if (S.status !== 'moved') set({ status: 'moved' }); return; } // phone turned
+  if (video.videoWidth !== cal.w || video.videoHeight !== cal.h) { set({ status: 'moved' }); return retry(); } // phone turned
   const b = cal.box;
   if (crop.width !== b.w || crop.height !== b.h) { crop.width = b.w; crop.height = b.h; }
   const g = crop.getContext('2d', { willReadFrequently: true });
   g.drawImage(video, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
   view = warp(g.getImageData(0, 0, b.w, b.h), cal.map, b.x, b.y); viewN++;
-  if (paused || S.status === 'moved') return;
+  if (S.status === 'moved') return retry();
+  if (paused) return;
   const evs = tracker.feed(view, performance.now());
   for (const e of evs) {
     if (e.type === 'ready') set({ status: 'throw' });
     else if (e.type === 'dart') { if (!waiting) emit(e); }
-    else if (e.type === 'takeout') { waiting = false; set({ status: 'throw' }); emit(e); drift(); }
-    else if (e.type === 'moved') recheck();
+    else if (e.type === 'takeout') { waiting = false; check = true; set({ status: 'throw' }); emit(e); }
+    else if (e.type === 'odd') check = true;
+    else if (e.type === 'moved') { set({ status: 'moved' }); lost = null; retryAt = 0; oddSince = performance.now(); return; }
   }
+  // measuring again takes a moment: only while nothing happens in front of the board
+  if (check && tracker?.calm) { check = false; drift(); }
   if (tracker) set({ moving: tracker.moving, dartsOnBoard: tracker.darts.length });
 }
 
-const shift = (a, b) => { const H1 = fromCorners(a), H2 = fromCorners(b), Hi = cal.H; let m = 0; for (const [x, y] of [[0, 0], [0, 166], [166, 0], [0, -166], [-166, 0]]) { const p = project(H1, x, y), q = project(H2, x, y), o = project(Hi, x + 10, y), z = project(Hi, x, y); m = Math.max(m, (Math.hypot(p.x - q.x, p.y - q.y) / Math.hypot(o.x - z.x, o.y - z.y)) * 10); } return m; };
-/** After every takeout: follow tiny movements of the tripod so the calibration stays exact all evening. */
+const shift = (a, b) => { const H1 = fromCorners(a), H2 = fromCorners(b); let m = 0; for (const [x, y] of [[0, 0], [0, 166], [166, 0], [0, -166], [-166, 0]]) { const p = project(H1, x, y), q = project(H2, x, y), o = project(H1, x + 10, y); m = Math.max(m, (Math.hypot(p.x - q.x, p.y - q.y) / Math.hypot(o.x - p.x, o.y - p.y)) * 10); } return m; };
+/** How far (mm on the board) two fits are apart. */
+export const fitShift = shift;
+const straight = () => { const b = cal.box, c = crop.getContext('2d', { willReadFrequently: true }); crop.width = b.w; crop.height = b.h; c.drawImage(video, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h); return warp(c.getImageData(0, 0, b.w, b.h), cal.map, b.x, b.y); };
+
+/** Now and then: follow tiny movements of the tripod so the calibration stays exact all evening. Nobody notices it. */
 function drift() {
   if (cal.score < 0.6) return; // unusual board colours: the automatic fit cannot be trusted
   const img = grab(); if (!img) return;
-  const r = snapCorners(img, cal.pts, [2, 1, 0.4]);
-  if (r.score < cal.score * 0.6) return recheck();
-  const mm = shift(cal.pts, r.pts);
-  if (mm > 0.8 && mm < 15 && r.score > cal.score * 0.85) { calibrate(r.pts, cal.w, cal.h, cal.score, cal.deviceId); tracker.pose = cal.pose; tracker.reset(); set({ status: 'init' }); }
+  const r = snapCorners(img, cal.pts, [3, 1.5, 0.6, 0.3]), mm = shift(cal.pts, r.pts);
+  if (mm > 0.8 && mm < 25 && r.score > cal.score * 0.85) { calibrate(r.pts, cal.w, cal.h, cal.score, cal.deviceId); view = straight(); tracker.follow(view, cal.pose); }
 }
-/** The picture changed for good. Still the same view (light switched)? Bumped a little? Otherwise ask for a new calibration. */
-function recheck() {
-  const img = grab();
-  if (img && img.width === cal.w && img.height === cal.h && cal.score >= 0.6) {
-    let r = snapCorners(img, cal.pts, [8, 4, 2, 1, 0.4]);
-    if (r.score < cal.score * 0.8) { const f = findBoard(img); if (f && f.score > r.score) r = snapCorners(img, f.pts); }
-    if (r.score >= cal.score * 0.7) {
-      const mm = shift(cal.pts, r.pts);
-      if (mm > 0.8) calibrate(r.pts, cal.w, cal.h, cal.score, cal.deviceId);
-      tracker.pose = cal.pose;
-      // darts may still be in the board: ask to clear it, then read it again
-      if (tracker.darts.length || waiting) { set({ status: 'moved' }); return; }
-      tracker.reset(); set({ status: 'init' }); return;
-    }
+/**
+ * The camera was bumped, turned or knocked over: look for the board again until the picture is steady, then go on by itself.
+ * The straightened board looks the same from the new place, so the stored empty board and the darts in it stay known.
+ */
+function retry() {
+  const now = performance.now(); if (now < retryAt) return;
+  retryAt = now + 350;
+  const img = grab(); if (!img) return;
+  let r = null;
+  if (img.width === cal.w && img.height === cal.h) { r = snapCorners(img, lost || cal.pts, [6, 3, 1.5, 0.6, 0.3]); if (r.score < cal.score * 0.8) r = null; }
+  if (!r) { const f = findBoard(img); if (f && f.score > 0.5 && validCorners(f.pts, img.width, img.height)) r = snapCorners(img, f.pts); }
+  if (!r || r.score < Math.min(0.5, cal.score * 0.7)) { lost = null; return; }
+  const steady = lost && shift(lost, r.pts) < 1.2; lost = r.pts;
+  if (!steady) return;
+  calibrate(r.pts, img.width, img.height, r.score, cal.deviceId); view = straight(); resume(tracker.rebase(view, cal.pose));
+}
+function resume(what) {
+  if (what === 'unknown') {
+    // other light for good and no darts known: take the board as it is. With darts in it the player empties it first.
+    if (S.status === 'moved' && !tracker.darts.length && performance.now() - oddSince > 6000) { tracker.reset(); waiting = false; set({ status: 'init' }); return; }
+    if (S.status !== 'moved') { oddSince = performance.now(); lost = null; set({ status: 'moved' }); }
+    return;
   }
-  set({ status: 'moved' });
+  lost = null;
+  if (what === 'pulled') { waiting = false; set({ status: 'throw' }); emit({ type: 'takeout' }); return; }
+  if (what === 'empty') waiting = false;
+  if (!tracker.blank) return set({ status: 'init' });
+  set({ status: waiting ? 'takeout' : 'throw' });
 }
 
 // ---------- drawing ----------

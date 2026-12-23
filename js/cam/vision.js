@@ -1,4 +1,4 @@
-// v1.3.0 camera scoring — the vision part. Pure maths on pixel arrays (no DOM), so it also runs in the node tests.
+// v1.3.1 camera scoring — the vision part. Pure maths on pixel arrays (no DOM), so it also runs in the node tests.
 //
 // Coordinates: "board" = millimetres from the bull, x to the right, y up. "image" = pixels of the camera frame.
 // "canonical" = the board seen straight from the front, SIZE x SIZE pixels, 1 px = 1 mm.
@@ -364,20 +364,74 @@ export function gains(ref, cur) {
   });
 }
 
-/** Per pixel amount of change (0..255); soft shadows are toned down. */
+/**
+ * How the stored picture would look now: phones keep changing exposure, white balance and contrast. For every tone of every
+ * channel the typical new value is measured over the whole board; darts and shadows are too small to matter.
+ */
+export function tones(ref, cur) {
+  const g = gains(ref, cur), hist = new Uint16Array(256);
+  return [0, 1, 2].map((k) => {
+    const bins = Array.from({ length: 16 }, () => []), sum = new Float64Array(16), lut = new Float32Array(256), pts = [];
+    for (let o = k; o < cur.length; o += 5 * 3) { const r = ref.rgb[o], b = r >> 4; if (ref.hi[o] - ref.lo[o] > 26) continue; bins[b].push(cur[o]); sum[b] += r; } // flat places only, no edges
+    bins.forEach((v, b) => {
+      if (v.length < 150) return;
+      hist.fill(0); for (const c of v) hist[c]++;
+      let n = 0, i = 0; while (n + hist[i] < v.length / 2) n += hist[i++];
+      const x = sum[b] / v.length, y = i - 0.5 + (v.length / 2 - n) / hist[i], e = x * g[k];
+      pts.push([x, Math.max(e * 0.7 - 12, Math.min(e * 1.4 + 12, y))]);
+    });
+    for (let i = 1; i < pts.length; i++) pts[i][1] = Math.max(pts[i][1], pts[i - 1][1]);
+    for (let v = 0; v < 256; v++) {
+      if (!pts.length) { lut[v] = v * g[k]; continue; }
+      const i = pts.findIndex((p) => p[0] >= v);
+      if (i === 0) lut[v] = pts[0][1] * (v / Math.max(1, pts[0][0]));
+      else if (i < 0) lut[v] = Math.min(255, pts[pts.length - 1][1] + (v - pts[pts.length - 1][0]) * g[k]);
+      else { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; lut[v] = y0 + ((y1 - y0) * (v - x0)) / (x1 - x0 || 1); }
+    }
+    return lut;
+  });
+}
+
+/**
+ * Per pixel amount of change (0..255); shadows are toned down. `.raw` = the untouched change,
+ * `.kind` = what the change can be: 1 only a dart, 2 dart or shadow, 3 only a shadow.
+ */
 export function difference(ref, cur, out = new Uint8ClampedArray(SIZE * SIZE)) {
-  const g = gains(ref, cur).map((v) => 1 / v), { rgb, lo, hi } = ref;
+  const [R0, G0, B0] = tones(ref, cur), { rgb, lo, hi } = ref, raw = new Uint8ClampedArray(out.length), kind = new Uint8Array(out.length);
   for (let p = 0, o = 0; p < out.length; p++, o += 3) {
-    const r = cur[o] * g[0], gg = cur[o + 1] * g[1], b = cur[o + 2] * g[2];
-    let d = Math.max(r - hi[o], lo[o] - r, gg - hi[o + 1], lo[o + 1] - gg, b - hi[o + 2], lo[o + 2] - b);
+    const r = cur[o], gg = cur[o + 1], b = cur[o + 2];
+    const up = Math.max(r - R0[hi[o]], gg - G0[hi[o + 1]], b - B0[hi[o + 2]]), dn = Math.max(R0[lo[o]] - r, G0[lo[o + 1]] - gg, B0[lo[o + 2]] - b);
+    let d = Math.max(up, dn);
     if (d > 6) {
-      // a shadow makes every channel darker by the same factor; a dart also changes the colour
-      const q = (r + gg + b) / (rgb[o] + rgb[o + 1] + rgb[o + 2] + 1);
-      if (q > 0.4 && q < 0.97 && r > q * lo[o] - 8 && r < q * hi[o] + 8 && gg > q * lo[o + 1] - 8 && gg < q * hi[o + 1] + 8 && b > q * lo[o + 2] - 8 && b < q * hi[o + 2] + 8) d = Math.min(8, d * 0.3);
+      raw[p] = d;
+      const k = up > 9 && up > dn * 0.2 ? 1 : shadowLike(R0[rgb[o]], G0[rgb[o + 1]], B0[rgb[o + 2]], r, gg, b); // light never gets brighter in a shadow
+      kind[p] = k;
+      if (k > 1) d = Math.min(k === 3 ? 8 : 14, d * 0.3);
     }
     out[p] = d;
   }
+  out.raw = raw; out.kind = kind;
   return out;
+}
+/**
+ * Can this darker pixel be the same surface in the shadow? Phones raise the contrast, so dark channels lose much more
+ * than bright ones: ln(now/before) = -a (1 + c (1 - v)^2), with c depending on the phone.
+ */
+function shadowLike(r0, g0, b0, r, g, b) {
+  const max = Math.max(r0, g0, b0);
+  if (max < 75) return Math.max(r, g, b) < max * 0.5 ? 3 : 2;       // black bed: much darker than black is only a shadow
+  const A = [r0, g0, b0], B = [r, g, b];
+  let best = 1e9;
+  for (const c of [0, 3, 6]) {
+    let n = 0, m = 0;
+    for (let k = 0; k < 3; k++) if (A[k] > 45) { const f = 1 + c * (1 - A[k] / 255) ** 2; n += -Math.log(Math.max(1, B[k]) / A[k]) * f * A[k]; m += f * f * A[k]; }
+    const a = n / m; let e = 0;
+    for (let k = 0; k < 3; k++) e = Math.max(e, Math.abs(B[k] - A[k] * Math.exp(-a * (1 + c * (1 - A[k] / 255) ** 2))));
+    if (e < best) best = e;
+  }
+  if (best > 22) return 1;
+  const sat = max - Math.min(r0, g0, b0);
+  return sat > 110 && Math.max(r, g, b) < max * 0.75 ? 3 : 2;        // red and green beds keep their colour only in a shadow
 }
 
 const inBoard = (() => { const m = new Uint8Array(SIZE * SIZE); for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) if (Math.hypot(i + 0.5 - EXT, j + 0.5 - EXT) < 240) m[j * SIZE + i] = 1; return m; })();
@@ -385,123 +439,182 @@ const NBOARD = inBoard.reduce((a, b) => a + b, 0);
 /** Number of clearly changed pixels on the board. */
 export function changed(diff, T) { let n = 0; for (let i = 0; i < diff.length; i++) if (inBoard[i] && diff[i] >= T) n++; return n; }
 
+// ---------- finding darts: a model of the dart AND its shadow is laid over the changed pixels ----------
+// The camera sees a point l mm in front of the board pushed away from the camera's foot point; a lamp pushes the shadow
+// away from the lamp in the same way. Dart and shadow therefore meet in one place only: where the dart is stuck.
+const DART = 148;
+const row = (l, ts, w, rim) => ({ l, ts, w: w / ts.length, rim });
+
+const FULL = [], ROUGH = [];
+for (let l = 3; l < 148; l += 3) {
+  const s = l < 25 ? row(l, [0], 0.9, 4) : l < 72 ? row(l, [-2.4, 0, 2.4], 1.7, 6.8) : l < 106 ? row(l, [-1.2, 1.2], 1, 6) : row(l, [-13, -8, -3, 3, 8, 13], 1.6, 0);
+  FULL.push(s); if (l % 6 === 3) ROUGH.push(l < 106 ? { ...s, ts: [0], w: s.w * s.ts.length } : { ...s, ts: [-7, 0, 7], w: s.w * 2 });
+}
+const HAZE = FULL.filter((s) => s.l > 6 && s.l < 150);
+
+/** Pixel values: what a pixel is worth when the dart / the shadow is laid over it. */
+function weights(diff, T, taken) {
+  const n = SIZE * SIZE, D = new Float32Array(n), H = new Float32Array(n), C = new Float32Array(n);
+  for (let p = 0; p < n; p++) {
+    const c = Math.max(0, Math.min(1, (diff.raw[p] - T * 0.4) / (T * 0.6))), k = diff.kind[p]; C[p] = c;
+    D[p] = c * (k === 1 ? 1 : k === 2 ? 0.72 : -0.55) - (1 - c) * 0.42;
+    H[p] = c * (k === 1 ? -0.1 : k === 2 ? 0.6 : 1) - (1 - c) * 0.4;
+    if (taken && taken[p] && c < 0.6) D[p] = H[p] = 0;           // an older dart stands here: the new one may be behind it
+  }
+  return { D, H, C };
+}
+/** Worth of the shadow: like lay(), but what the dart itself already explains is not counted twice. */
+function layShadow(W, rows, m, tx, ty, fx, fy, h) {
+  const L = DART * m.k, q = h / (h - L), ex = fx + (m.x + m.tx * L - fx) * q - m.x, ey = fy + (m.y + m.ty * L - fy) * q - m.y, len = Math.hypot(ex, ey) || 1, ax = ex / len, ay = ey / len;
+  const sl = Math.hypot(tx, ty) || 1, nx = -ty / sl, ny = tx / sl; let s = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], l = r.l * m.k;
+    for (let j = 0; j < r.ts.length; j++) {
+      const X = tx * l + nx * r.ts[j], Y = ty * l + ny * r.ts[j], a = (X * ax + Y * ay) / len, t = Math.abs(X * ay - Y * ax);
+      if (a > -0.03 && a < 1.08 && t < (a < 0.62 ? 5.5 : 19)) continue;
+      const u = (m.x + X + EXT) | 0, v = (EXT - m.y - Y) | 0; s += u < 0 || v < 0 || u >= SIZE || v >= SIZE ? 0 : W[v * SIZE + u] * r.w;
+    }
+  }
+  return s * (sl * L) / 100;
+}
+/** Worth of a body standing at m = [x, y, tilt x, tilt y, scale] seen from the point (fx, fy) at height h. */
+function lay(W, C, rows, x, y, tx, ty, k, fx, fy, h, rimW) {
+  const L = DART * k, q = h / (h - L), ex = fx + (x + tx * L - fx) * q - x, ey = fy + (y + ty * L - fy) * q - y, len = Math.hypot(ex, ey) || 1;
+  const nx = -ey / len, ny = ex / len; let s = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], l = r.l * k, z = h / (h - l), X = fx + (x + tx * l - fx) * z + EXT, Y = EXT - fy - (y + ty * l - fy) * z;
+    for (let j = 0; j < r.ts.length; j++) { const t = r.ts[j] * z, u = (X + nx * t) | 0, v = (Y - ny * t) | 0; s += u < 0 || v < 0 || u >= SIZE || v >= SIZE ? -0.1 * r.w : W[v * SIZE + u] * r.w; }
+    if (rimW && r.rim) for (let g = -1; g < 2; g += 2) { const t = r.rim * z * g, u = (X + nx * t) | 0, v = (Y - ny * t) | 0; if (u >= 0 && v >= 0 && u < SIZE && v < SIZE) { const w = W[v * SIZE + u]; if (w > 0) s -= rimW * w; } }
+  }
+  return s * len / 100; // worth per covered length: squeezing the model into a flight does not pay
+}
+const FAR = 1e5; // a lamp is far away: only its direction counts
+const LIGHTS = []; for (const m of [0.12, 0.25, 0.4, 0.6, 0.85, 1.15]) for (let a = 0; a < 24; a++) LIGHTS.push([Math.cos(a * 15 * RAD) * m, Math.sin(a * 15 * RAD) * m]);
+
 /**
- * Find newly arrived darts in a difference picture.
- * pose: from cameraPose. A dart sticks out of the board, so in the straightened picture it always points AWAY from the
- * camera, and we know roughly how long it looks; the end nearest the camera's foot point is the tip.
- * h0 = learned length (mm) of the metal point that stays invisible.
+ * Find newly arrived darts in a difference picture. pose: from cameraPose. h0: learned correction of the tip (mm).
+ * state.lights remembers the direction of the shadows from dart to dart.
  */
-export function findDarts(diff, { T = 26, pose = null, h0 = 0, taken = null } = {}) {
-  const left = new Uint8ClampedArray(diff), found = [];
-  let first = 0;
+export function findDarts(diff, { T = 26, pose = null, h0 = 0, taken = null, state = {} } = {}) {
+  const w = weights(diff, T, taken), found = [];
   for (let k = 0; k < 3; k++) {
-    const d = findOne(left, diff, T, pose, h0, taken);
-    if (!d || (k && d.support < first * 0.6)) break;
-    if (!k) first = d.support;
+    const d = findOne(diff, w, T, pose || { x: 0, y: -1, h: 4000 }, h0, taken, state);
+    if (!d || (k && d.support < found[0].support * 0.6)) break;
     found.push(d);
-    for (const p of d.px) left[p] = 0;
+    for (const p of d.cover) { w.D[p] = -0.15; w.H[p] = 0; w.C[p] = 0; }
   }
   return found;
 }
 
-const DART_LEN = 148; // steel darts with flights: 140-160 mm
-/** Direction and length a dart at board point (x, y) should have in the straightened picture (y down). */
-function expected(pose, x, y) {
-  const f = DART_LEN / Math.max(200, pose.h - DART_LEN), ex = (x - pose.x) * f, ey = -(y - pose.y) * f, l = Math.hypot(ex, ey);
-  return { dx: ex / (l || 1), dy: ey / (l || 1), l };
+/** The model is right to a few millimetres; now the exact line through point and barrel, and the exact end of the point. */
+function exact(diff, w, m, dx, dy, len, T, fx, fy, h, state) {
+  let ox = m.x, oy = m.y; const sx = m.tx + m.sx, sy = m.ty + m.sy, lit = m.sx || m.sy, sl = Math.hypot(sx, sy) || 1;
+  const val = (x, y, maybe = 0.3) => { const u = (x + EXT) | 0, v = (EXT - y) | 0; if (u < 0 || v < 0 || u >= SIZE || v >= SIZE) return 0; const p = v * SIZE + u, k = diff.kind[p]; if (k === 3) return 0;
+    // what may be shadow counts less on the shadow's side
+    if (k === 2 && lit) { const X = x - m.x, Y = y - m.y, a = (X * sx + Y * sy) / sl, t = Math.abs(X * sy - Y * sx) / sl; if (a > 0 && t < 6) return w.C[p] * maybe; }
+    return w.C[p]; };
+  for (let it = 0; it < 3; it++) {
+    let n = 0, a = 0, b = 0, c = 0, d = 0; const lim = it ? 4.5 : 6;
+    for (let s = 1; s < len * 0.62; s += 1.5) {
+      let v = 0, q = 0; for (let t = -lim; t <= lim; t += 0.5) { const g = val(ox + dx * s - dy * t, oy + dy * s + dx * t); v += g; q += g * t; }
+      if (v < 1.5) continue; q /= v; const g = Math.min(v, 6); n += g; a += g * s; b += g * q; c += g * s * s; d += g * s * q;
+    }
+    const q = n * c - a * a; if (n < 15 || q < 1e-6) break;
+    const slope = Math.max(-0.1, Math.min(0.1, (n * d - a * b) / q)), ic = Math.max(-3, Math.min(3, (b - slope * a) / n));
+    ox -= dy * ic; oy += dx * ic; const nx = dx - dy * slope, ny = dy + dx * slope, l = Math.hypot(nx, ny); dx = nx / l; dy = ny / l;
+  }
+  const sure = (x, y) => { const u = (x + EXT) | 0, v = (EXT - y) | 0; return u >= 0 && v >= 0 && u < SIZE && v < SIZE && diff.kind[v * SIZE + u] === 1 ? w.C[v * SIZE + u] : 0; };
+  const at = (s) => { const g = s < -3 ? sure : (x, y) => val(x, y, s > 0 ? 0.6 : 0.2); return Math.max(g(ox + dx * s, oy + dy * s), g(ox + dx * s - dy, oy + dy * s + dx) * 0.9, g(ox + dx * s + dy, oy + dy * s - dx) * 0.9); };
+  // The first trace of the dart is the tip. Only when it starts thick (barrel) and the model says the dart goes on, the
+  // metal point does not show against this bed: then go on by the length of this player's points.
+  const grow = Math.max(0.12, Math.hypot(m.tx + (m.x - fx) / h, m.ty + (m.y - fy) / h)), wide = (s) => { let v = 0; for (let t = -6; t <= 6; t++) v += val(ox + dx * s - dy * t, oy + dy * s + dx * t, 0.6); return v; };
+  let end = 0, seen = false, point = null, tip = null, gap = 0;
+  for (let s = Math.min(34, len * 0.45); s > -16; s -= 0.5) { if (at(s) > 0.3) { tip = s; gap = 0; } else if (tip != null && (gap += 0.5) > 5) break; }
+  if (tip != null) {
+    const ws = []; for (let s = tip + 26 * grow; s < tip + 58 * grow; s++) ws.push(wide(s)); ws.sort((p, q) => p - q);
+    const B = ws.length ? ws[(ws.length * 0.6) | 0] : 0; let v = 0; for (let s = tip + 1.5; s < tip + 6; s++) v += wide(s) / 5;
+    if (tip < 6 || (B > 2.5 && v < B * 0.72)) { end = tip; seen = true; point = B > 2.5 && v < B * 0.72 ? 1 : null; }
+    else { const q = tip - (state.point || 20) * grow; end = Math.max(-6, Math.min(6, q)) * 0.5; }
+  }
+  end += 1.7;
+  return { x: ox + dx * end, y: oy + dy * end, dx, dy, seen, point };
 }
 
-function findOne(D, full, T, pose, h0, taken) {
-  const N = SIZE, pts = [];
-  for (let p = 0; p < D.length; p++) if (D[p] >= T) {
-    // ignore lonely specks
-    const x = p % N, y = (p / N) | 0; if (x < 2 || y < 2 || x > N - 3 || y > N - 3) continue;
-    let c = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (D[p + j * N + i] >= T * 0.6) c++;
-    if (c >= 5) pts.push(x, y);
+function findOne(diff, w, T, pose, h0, taken, state) {
+  const { D, H, C } = w, fx = pose.x, fy = pose.y, h = Math.max(300, pose.h), prior = (tx, ty) => 5 * ((tx / 0.22) ** 2 + ((ty - 0.09) / 0.22) ** 2) * 0.5;
+  // rough places: every 4 mm with something changed close by
+  const cell = 4, nc = Math.ceil(SIZE / cell), cells = new Uint8Array(nc * nc); let mass = 0;
+  for (let p = 0; p < C.length; p++) if (C[p] > 0.5) { mass++; cells[((p / SIZE / cell) | 0) * nc + (((p % SIZE) / cell) | 0)]++; }
+  if (mass < 60) return null;
+  let top = [];
+  const keep = (e, n) => { if (top.length < n || e.s > top[top.length - 1].s) { const i = top.findIndex((o) => Math.hypot(o.x - e.x, o.y - e.y) < 5 && Math.abs(o.tx - e.tx) + Math.abs(o.ty - e.ty) < 0.1); if (i >= 0) { if (top[i].s >= e.s) return; top.splice(i, 1); } top.push(e); top.sort((a, b) => b.s - a.s); if (top.length > n) top.pop(); } };
+  for (let j = 1; j < nc - 1; j++) for (let i = 1; i < nc - 1; i++) {
+    let near = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) near += cells[(j + b) * nc + i + a];
+    if (near < 4) continue;
+    const x = (i + 0.5) * cell - EXT, y = EXT - (j + 0.5) * cell; if (Math.hypot(x, y) > 232) continue;
+    for (let ty = -0.26; ty < 0.45; ty += 0.07) for (let tx = -0.35; tx < 0.36; tx += 0.07) keep({ x, y, tx, ty, k: 1, sx: 0, sy: 0, s: lay(D, C, ROUGH, x, y, tx, ty, 1, fx, fy, h, 0) - prior(tx, ty) }, 40);
   }
-  const n = pts.length / 2;
-  if (n < 45) return null;
-  const rnd = rng(n * 7 + pts[0]), stride = Math.max(1, Math.floor(n / 700)), bins = new Uint8Array(900), one = new Uint8Array(900);
-  const px = (i) => pts[i * 2], py = (i) => pts[i * 2 + 1];
-  let best = null;
-  const evalLine = (x0, y0, dx, dy) => {
-    bins.fill(0);
-    let lo = 900, hi = 0;
-    for (let i = 0; i < n; i += stride) {
-      const x = px(i) - x0, y = py(i) - y0, t = -x * dy + y * dx; if (t > 2.6 || t < -2.6) continue;
-      const b = Math.round((x * dx + y * dy) / 3) + 300; if (b < 0 || b >= 900) continue;
-      bins[b] = 1; if (b < lo) lo = b; if (b > hi) hi = b;
-    }
-    if (hi <= lo) return null;
-    // the best stretch of the line: hits count, holes cost (a black shaft over a black bed is a hole)
-    let bs = 0, a0 = 0, a1 = 0, cur = 0, st = lo;
-    for (let b = lo; b <= hi; b++) { const v = bins[b] ? 1 : -0.34; if (cur <= 0) { cur = 0; st = b; } cur += v; if (cur > bs) { bs = cur; a0 = st; a1 = b; } }
-    return { s: bs * 3, s0: (a0 - 300) * 3, s1: (a1 - 300) * 3 };
+  if (!top.length) return null;
+  const known = state.lights || [];
+  const total = (m) => {
+    const a = lay(D, C, FULL, m.x, m.y, m.tx, m.ty, m.k, fx, fy, h, 0.35) - prior(m.tx, m.ty) - ((m.k - (state.size || 1)) / 0.07) ** 2 * 1.2;
+    const b = m.sx || m.sy ? layShadow(H, HAZE, m, m.tx + m.sx, m.ty + m.sy, fx, fy, h) : 0;
+    return a + Math.max(0, b) * 0.8;
   };
-  for (let it = 0; it < 900; it++) {
-    const i = (rnd() * n) | 0, j = (rnd() * n) | 0;
-    let dx = px(j) - px(i), dy = py(j) - py(i); const l = Math.hypot(dx, dy);
-    if (l < 10 || l > 230) continue;
-    dx /= l; dy /= l;
-    let pen = 0, L = 0;
-    if (pose) {
-      const e = expected(pose, px(i) - EXT, EXT - py(i)); L = e.l;
-      const c = dx * e.dx + dy * e.dy;
-      if (c < 0) { dx = -dx; dy = -dy; }
-      // leaning darts turn the picture of the dart; the longer it should look, the less it can turn
-      const free = Math.atan2(62, e.l), a = Math.acos(Math.min(1, Math.abs(c)));
-      if (a > free) continue;
-      pen = (a / free) ** 2 * 0.22;
+  // the shadow that fits best to each of them
+  const cand = top.map((m) => {
+    let b = 1, sx = 0, sy = 0;
+    const test = (x, y, plus) => { const v = layShadow(H, ROUGH, m, m.tx + x, m.ty + y, fx, fy, h) + plus; if (v > b) { b = v; sx = x; sy = y; } };
+    for (const [x, y] of LIGHTS) test(x, y, 0);
+    for (const [x, y] of known) test(x, y, 5);
+    const e = { ...m, sx, sy }; e.s = total(e); return e;
+  }).sort((a, b) => b.s - a.s).slice(0, 14);
+  // fine fit
+  const climb = (m, steps) => {
+    for (const q of steps) for (let it = 0; it < 6; it++) {
+      let better = false;
+      const L = DART * m.k, z = h / (h - L), ex = fx + (m.x + m.tx * L - fx) * z - m.x, ey = fy + (m.y + m.ty * L - fy) * z - m.y, l = Math.hypot(ex, ey) || 1, ax = ex / l, ay = ey / l, u = q / L;
+      const tries = [{ x: q }, { x: -q }, { y: q }, { y: -q }, { tx: u }, { tx: -u }, { ty: u }, { ty: -u }, { sx: u * 1.5 }, { sx: -u * 1.5 }, { sy: u * 1.5 }, { sy: -u * 1.5 }, { k: q * 0.006 }, { k: -q * 0.006 },
+        // slide the tip along the dart while the flight stays where it is, or keep the shadow's end too
+        ...[1, -1, 2, -2].flatMap((e) => [{ x: ax * q * e, y: ay * q * e, tx: -ax * u * e, ty: -ay * u * e }, { x: ax * q * e, y: ay * q * e }]),
+        { x: -ay * q, y: ax * q, tx: ay * u, ty: -ax * u }, { x: ay * q, y: -ax * q, tx: -ay * u, ty: ax * u }];
+      for (const d of tries) {
+        const o = { ...m }; for (const f in d) o[f] += d[f];
+        if (!m.sx && !m.sy && (d.sx || d.sy)) continue;
+        if (o.k < 0.86 || o.k > 1.12) continue;
+        o.s = total(o); if (o.s > m.s + 1e-6) { m = o; better = true; }
+      }
+      if (!better) break;
     }
-    const r = evalLine(px(i), py(i), dx, dy); if (!r) continue;
-    let s = r.s; if (L) s = Math.min(s, Math.max(L * 1.35, 45));
-    s *= 1 - pen;
-    if (!best || s > best.s) best = { ...r, s, x: px(i), y: py(i), dx, dy };
-  }
-  if (!best) return null;
-  let { x: ox, y: oy, dx, dy, s0, s1 } = best;
-  const support = best.s;
-  let exp = pose ? expected(pose, ox + dx * s0 - EXT, EXT - oy - dy * s0) : null;
-  if (support < Math.max(14, exp ? Math.min(60, exp.l * 0.42) : 24)) return null;
-  // which end is the tip? The camera position decides; seen almost straight-on, the wide flight end decides
-  const width = [0, 0], cnt = [0, 0], mid = (s0 + s1) / 2;
-  for (let i = 0; i < n; i++) { const x = px(i) - ox, y = py(i) - oy, s = x * dx + y * dy, t = Math.abs(-x * dy + y * dx); if (s < s0 - 12 || s > s1 + 12 || t > 30) continue; const q = s < mid ? 0 : 1; width[q] += t; cnt[q]++; }
-  const w0 = width[0] / (cnt[0] || 1), w1 = width[1] / (cnt[1] || 1), lead = exp ? Math.min(1, exp.l / 60) * (dx * exp.dx + dy * exp.dy) : 0;
-  if (lead * 1.3 + (w1 - w0) / (w1 + w0 + 1) < 0) { dx = -dx; dy = -dy; [s0, s1] = [-s1, -s0]; }
-  // straight line through the front part (point and barrel): the flight would pull the line sideways
-  for (let it = 0; it < 4; it++) {
-    const front = s0 + Math.max(18, (s1 - s0) * 0.6), lim = it ? 5 : 7, rows = new Map();
-    for (let p = 0; p < n; p++) {
-      const x = px(p) - ox, y = py(p) - oy, s = x * dx + y * dy, t = -x * dy + y * dx;
-      if (s < s0 - 2 || s > front || Math.abs(t) > lim) continue;
-      const v = full[py(p) * N + px(p)], r = Math.round(s / 2); let e = rows.get(r); if (!e) rows.set(r, e = [0, 0]); e[0] += t * v; e[1] += v;
-    }
-    if (rows.size < 5) break;
-    let m = 0, a = 0, b = 0, c = 0, d = 0;
-    for (const [r, [t, v]] of rows) { const s = r * 2, w = Math.min(v, 300), q = t / v; m += w; a += w * s; b += w * q; c += w * s * s; d += w * s * q; }
-    const q = m * c - a * a; if (Math.abs(q) < 1e-6) break;
-    const sl = Math.max(-0.12, Math.min(0.12, (m * d - a * b) / q)), ic = Math.max(-4, Math.min(4, (b - sl * a) / m));
-    ox -= dy * ic; oy += dx * ic;
-    const nx = dx - dy * sl, ny = dy + dx * sl, l = Math.hypot(nx, ny); dx = nx / l; dy = ny / l;
-  }
-  // walk along the line: exact start of the dart, then on while there is still a faint trace of the metal point
-  const at = (s) => { let m = 0; for (let t = -1; t <= 1; t++) { const X = Math.round(ox + dx * s - dy * t), Y = Math.round(oy + dy * s + dx * t); if (X >= 0 && Y >= 0 && X < N && Y < N) m = Math.max(m, full[Y * N + X]); } return m; };
-  let tip = s0 + 4; while (tip < s0 + 14 && at(tip) < T) tip++;
-  for (let s = tip - 1, gap = 0; s > s0 - 34 && gap < 5; s--) { if (at(s) >= T * 0.45) { gap = 0; if (at(s - 1) >= T * 0.45 || s > s0 - 3) tip = s; } else gap++; }
-  // everything that belongs to this dart (used for counting, and to hide it from the next round)
-  const own = [];
-  let strong = 0;
-  for (let p = 0; p < D.length; p++) if (D[p] >= T * 0.5) {
-    const x = (p % N) - ox, y = ((p / N) | 0) - oy, s = x * dx + y * dy, t = Math.abs(-x * dy + y * dx);
-    if (s > tip - 6 && s < s1 + 26 && t < 9 + 26 * Math.max(0, Math.min(1, (s - mid) / Math.max(20, (s1 - s0) * 0.3)))) { own.push(p); if (D[p] >= T) strong++; }
-  }
-  if (strong < 45) return null;
-  const bx = ox + dx * tip + 0.5 - EXT, by = EXT - (oy + dy * tip) - 0.5;
-  const k = pose ? Math.hypot(bx - pose.x, by - pose.y) / pose.h : 0;
-  const x = bx - dx * h0 * k, y = by + dy * h0 * k;
+    return m;
+  };
+  let best = null, second = null;
+  for (const c of cand) { const m = climb(c, [6, 3]); if (!best || m.s > best.s) { if (best && Math.hypot(best.x - m.x, best.y - m.y) > 9) second = best; best = m; } else if (Math.hypot(best.x - m.x, best.y - m.y) > 9 && (!second || m.s > second.s)) second = m; }
+  best = climb(best, [2, 1, 0.5]);
+  const body = lay(D, C, FULL, best.x, best.y, best.tx, best.ty, best.k, fx, fy, h, 0);
+  if (body < 14) return null;
+  // direction of the dart in the picture
+  const L = DART * best.k, z = h / (h - L), ex = fx + (best.x + best.tx * L - fx) * z - best.x, ey = fy + (best.y + best.ty * L - fy) * z - best.y, len = Math.hypot(ex, ey) || 1; let dx = ex / len, dy = ey / len;
+  // every pixel that belongs to the dart (px) or to its shadow (cover = both)
+  const px = [], cover = []; let strong = 0;
+  const reach = (l) => (l < 30 ? 5 : l < 100 ? 7 : 24);
+  const paintOver = (tx, ty, gx, gy, gh, list) => { const seen = new Set(); for (let l = -4; l < 158; l += 2) { const a = l * best.k, q = gh / (gh - a), X = gx + (best.x + tx * a - gx) * q + EXT, Y = EXT - gy - (best.y + ty * a - gy) * q, r = reach(l); for (let v = Math.max(0, Math.ceil(Y - r)); v < Math.min(SIZE, Y + r); v++) for (let u = Math.max(0, Math.ceil(X - r)); u < Math.min(SIZE, X + r); u++) { const p = v * SIZE + u; if (!seen.has(p) && (u - X) ** 2 + (v - Y) ** 2 < r * r) { seen.add(p); if (diff.raw[p] > T * 0.4) list.push(p); } } } };
+  paintOver(best.tx, best.ty, fx, fy, h, px); for (const p of px) { cover.push(p); if (diff.raw[p] >= T && diff.kind[p] !== 3) strong++; }
+  if (strong < 60) return null;
+  if (best.sx || best.sy) paintOver(best.tx + best.sx, best.ty + best.sy, 0, 0, FAR, cover);
+  const e = exact(diff, w, best, dx, dy, len, T, fx, fy, h, state);
+  best = { ...best, x: e.x, y: e.y }; dx = e.dx; dy = e.dy;
+  const kk = Math.hypot(best.x - fx, best.y - fy) / h, x = best.x - dx * h0 * kk, y = best.y - dy * h0 * kk;
   let hidden = false;
-  if (taken) for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) { const X = Math.round(ox + dx * (tip - 4)) + i, Y = Math.round(oy + dy * (tip - 4)) + j; if (X >= 0 && Y >= 0 && X < N && Y < N && taken[Y * N + X]) hidden = true; }
-  return { x, y, k, dir: { x: dx, y: -dy }, len: s1 - tip, n: strong, px: own, support, hidden, ...judge(x, y, hidden) };
+  if (taken) { const X = Math.round(best.x + dx * 3 + EXT), Y = Math.round(EXT - best.y - dy * 3); for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (X + i >= 0 && Y + j >= 0 && X + i < SIZE && Y + j < SIZE && taken[(Y + j) * SIZE + X + i]) hidden = true; }
+  const clear = !second || second.s < best.s * 0.9, j = judge(x, y, hidden);
+  return { x, y, k: kk, dir: { x: dx, y: dy }, len, n: strong, px, cover, support: best.s, body, light: best.sx || best.sy ? [best.sx, best.sy] : null, size: best.k, point: e.point, hidden, ...j, sure: j.sure && clear && best.s > 24 && (e.seen || j.margin > 7) };
+}
+/** Carry what one dart taught to the next: where the shadows fall and how long this player's darts are. */
+export function remember(state, d) {
+  if (d.guess || d.support < 24) return;
+  if (d.light) { const l = state.lights ||= [], near = l.find(([x, y]) => Math.hypot(x - d.light[0], y - d.light[1]) < 0.16); if (near) { near[0] += (d.light[0] - near[0]) * 0.3; near[1] += (d.light[1] - near[1]) * 0.3; } else { l.unshift([...d.light]); l.length = Math.min(l.length, 4); } }
+  if (!d.hidden) state.size = state.size ? state.size * 0.8 + d.size * 0.2 : 1 + (d.size - 1) * 0.5;
 }
 
 /** The tip is behind another dart and only a flight shows: estimate the tip from where the flight is. */
@@ -533,12 +646,16 @@ export function judge(x, y, hidden = false) {
  *  { type: 'ready' }            empty board stored, throw away
  *  { type: 'dart', dart }       a new dart
  *  { type: 'takeout' }          the board is empty again
+ *  { type: 'odd' }              something small changed that is no dart: worth measuring the camera again
  *  { type: 'moved' }            the picture changed for good: the camera was bumped or the light switched
  */
 export class Tracker {
-  constructor({ pose = null, h0 = 0, sensitivity = 1 } = {}) { this.pose = pose; this.h0 = h0; this.sensitivity = sensitivity; this.reset(); }
-  reset() { this.state = 'init'; this.blank = null; this.ref = null; this.prev = null; this.darts = []; this.still = 0; this.sum = null; this.sumN = 0; this.noise = 4; this.odd = 0; this.checkAt = 0; this.dirty = true; this.taken = null; }
-  get T() { return Math.max(20, Math.min(48, this.noise * 5.5)) / this.sensitivity; }
+  constructor({ pose = null, h0 = 0, state = {} } = {}) { this.pose = pose; this.h0 = h0; this.state = state; this.reset(); }
+  reset() { this.mode = 'init'; this.blank = null; this.ref = null; this.prev = null; this.darts = []; this.still = 0; this.sum = null; this.sumN = 0; this.noise = 3; this.odd = 0; this.checkAt = 0; this.dirty = true; this.taken = null; this.gone = 0; this.settle = false; this.warned = false; }
+  /** What counts as a change, from the noise of this camera (three pictures are averaged). */
+  get T() { return Math.max(14, Math.min(40, this.noise * 4.5)); }
+
+  get calm() { return !this.moving && this.still > 1 && !this.dirty; }
 
   motion(rgb) {
     const p = this.prev; if (!p) return 1;
@@ -553,59 +670,95 @@ export class Tracker {
     const ev = [], mv = this.motion(rgb);
     this.prev = new Uint8ClampedArray(rgb);
     this.moving = mv > 0.0012;
+    // darts are pulled: noticed at once, even while the hand is still in front of the board
+    if (this.darts.length && this.blank && (this.moving || this.dirty)) {
+      if (this.pulled(rgb)) this.gone++; else this.gone = 0;
+      if (this.gone >= 2) { this.empty(); ev.push({ type: 'takeout' }); return ev; }
+    }
     if (this.moving) { this.still = 0; this.sum = null; this.dirty = true; return ev; }
     this.still++;
-    if (this.still < 3) return ev;                       // let the dart stop wobbling
+    if (this.still < 2) return ev;                       // let the dart stop wobbling
     if (!this.sum) { this.sum = new Float32Array(rgb.length); this.sumN = 0; }
     for (let i = 0; i < rgb.length; i++) this.sum[i] += rgb[i];
     this.sumN++;
     if (this.sumN < 3) return ev;                        // average 3 frames: much less camera noise
     const avg = new Uint8ClampedArray(rgb.length); for (let i = 0; i < avg.length; i++) avg[i] = this.sum[i] / this.sumN;
     this.sum = null;
-    if (this.state === 'init') { this.setBlank(avg); this.state = 'ready'; ev.push({ type: 'ready' }); return ev; }
+    if (this.mode === 'init') { this.setBlank(avg); this.mode = 'ready'; ev.push({ type: 'ready' }); return ev; }
     if (!this.dirty && now < this.checkAt) return ev;    // nothing moved: look again only now and then
     this.checkAt = now + 500;
     this.look(avg, now, ev);
     return ev;
   }
-  setBlank(avg) { this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; }
+  setBlank(avg) { this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; this.gone = 0; this.settle = false; this.warned = false; }
+  /** All darts are out: count again from the stored empty board. */
+  empty() { this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.gone = 0; this.dirty = true; this.settle = true; }
+
+  /** Is the board visible again in every place where a dart was? A hand in front of it is not the board. */
+  pulled(rgb) {
+    const [A, B, C] = tones(this.blank, rgb), { lo, hi } = this.blank, T = this.T + 6;
+    for (const d of this.darts) {
+      const px = d.core; if (!px?.length) return false;
+      let ok = 0;
+      for (const p of px) { const o = p * 3, r = rgb[o], g = rgb[o + 1], b = rgb[o + 2]; if (r < A[hi[o]] + T && r > A[lo[o]] - T && g < B[hi[o + 1]] + T && g > B[lo[o + 1]] - T && b < C[hi[o + 2]] + T && b > C[lo[o + 2]] - T) ok++; }
+      if (ok < px.length * 0.78) return false;
+    }
+    return true;
+  }
 
   look(avg, now, ev) {
-    const T = this.T, dR = difference(this.ref, avg), nR = changed(dR, T);
+    const T = this.T, dR = difference(this.ref, avg), nR = changed(dR, T), raw = changed(dR.raw, T);
     this.last = avg;
     if (nR < 40) {
       this.odd = 0;
-      if (!this.dirty) { // slow light changes: move the reference along
-        const r = this.ref.rgb, m = new Uint8ClampedArray(r.length); for (let i = 0; i < m.length; i++) m[i] = r[i] * 0.8 + avg[i] * 0.2;
-        const nr = makeRef(m); if (this.ref === this.blank) this.blank = nr; this.ref = nr;
+      // new holes, a crooked wire, slow changes of the light: move the stored picture along
+      if (!this.dirty || this.settle) {
+        const r = this.ref.rgb, k = this.settle ? 0.8 : 0.2, m = new Uint8ClampedArray(r.length); for (let i = 0; i < m.length; i++) m[i] = r[i] * (1 - k) + avg[i] * k;
+        if (raw < NBOARD * 0.03 || !this.settle) { const nr = makeRef(m); if (this.ref === this.blank) this.blank = nr; this.ref = nr; this.settle = false; }
       }
       this.dirty = false; return;
     }
     if (this.darts.length) {
-      const dB = difference(this.blank, avg), nB = changed(dB, T);
-      const small = Math.min(...this.darts.map((d) => d.n));
-      if (nB < Math.max(40, small * 0.22)) { this.setBlank(avg); ev.push({ type: 'takeout' }); return; }
+      const dB = difference(this.blank, avg), nB = changed(dB, T), small = Math.min(...this.darts.map((d) => d.n));
+      if (nB < Math.max(60, small * 0.25)) { this.setBlank(avg); ev.push({ type: 'takeout' }); return; }
       // changed pixels that look like the empty board again: a dart was removed or fell out
-      let back = 0; for (let i = 0; i < dR.length; i++) if (inBoard[i] && dR[i] >= T && dB[i] < T * 0.7) back++;
+      let back = 0; for (let i = 0; i < dR.length; i++) if (inBoard[i] && dR[i] >= T && dB[i] < T * 0.8) back++;
       if (back > nR * 0.6) { this.ref = makeRef(avg); this.dirty = false; this.odd = 0; return; }
     }
-    const found = nR < NBOARD * 0.1 ? findDarts(dR, { T, pose: this.pose, h0: this.h0, taken: this.taken }) : [];
-    if (!found.length && this.odd && now - this.odd > 900 && nR < NBOARD * 0.04) { const g = guessFromFlight(dR, T, this.pose); if (g) found.push(g); }
+    const found = nR < NBOARD * 0.13 ? findDarts(dR, { T, pose: this.pose, h0: this.h0, taken: this.taken, state: this.state }) : [];
+    if (!found.length && this.odd && now - this.odd > 700 && nR < NBOARD * 0.04 && this.darts.length) { const g = guessFromFlight(dR, T, this.pose); if (g) found.push(g); }
     if (found.length) {
       this.taken = this.taken || new Uint8Array(SIZE * SIZE);
       for (const d of found.slice(0, 3)) {
         for (const p of d.px) this.taken[p] = 1;
-        const { px, ...dart } = d;
-        this.darts.push(dart); ev.push({ type: 'dart', dart, picture: avg });
+        remember(this.state, d);
+        const { px, cover, ...dart } = d;
+        this.darts.push({ ...dart, core: px.filter((p) => inBoard[p] && dR[p] >= T) }); ev.push({ type: 'dart', dart, picture: avg });
       }
-      this.ref = makeRef(avg); this.dirty = false; this.odd = 0; return;
+      this.ref = makeRef(avg); this.dirty = false; this.odd = 0; this.settle = false; return;
     }
     // something else is there (hand, person, bumped camera): wait, and give up on it after a while
     if (!this.odd) this.odd = now;
-    if (now - this.odd > 3500) {
-      if (nR > NBOARD * 0.12) { if (!this.warned) ev.push({ type: 'moved' }); this.warned = true; this.odd = now; }
-      else { this.ref = makeRef(avg); if (!this.darts.length) this.blank = this.ref; this.odd = 0; this.dirty = false; }
-    }
+    const t = now - this.odd;
+    if (nR > NBOARD * 0.12) { if (t > 1500) { if (!this.warned) ev.push({ type: 'moved' }); this.warned = true; this.odd = now; } }
+    else if (t > 1500) { ev.push({ type: 'odd' }); this.ref = makeRef(avg); if (!this.darts.length) this.blank = this.ref; this.odd = 0; this.dirty = false; this.settle = false; }
+  }
+
+  /** The camera was measured again a little more exactly; what is on the board did not change. */
+  follow(rgb, pose) { this.pose = pose; this.prev = null; this.sum = null; if (this.darts.length) this.ref = makeRef(rgb); else this.setBlank(rgb); }
+
+  /**
+   * The camera moved and was measured again. The straightened board looks the same from there, so nothing is lost:
+   * returns 'empty', 'same' (the darts are still in) or 'unknown' (something new is on the board).
+   */
+  rebase(rgb, pose) {
+    this.pose = pose; this.prev = null; this.sum = null; this.still = 0; this.warned = false; this.odd = 0;
+    if (!this.blank) return 'empty';
+    const T = this.T + 6, nB = changed(difference(this.blank, rgb), T);
+    if (nB < 260) { const had = this.darts.length; this.setBlank(rgb); return had ? 'pulled' : 'empty'; }
+    const nR = this.darts.length ? changed(difference(this.ref, rgb), T) : 1e9;
+    if (nR < nB * 0.6) { this.ref = makeRef(rgb); this.dirty = false; return 'same'; }
+    return 'unknown';
   }
 }
 export { BOARD_ORDER };
