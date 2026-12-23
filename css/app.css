@@ -1251,6 +1251,15 @@ a.btn { text-decoration: none; }
 }
 @media (orientation: portrait) and (max-height: 780px) { .cricket .head .tm-row { font-size: 11px; padding: 2px 6px 2px 2px; } .cricket .head .tm-row .avatar { width: 20px; height: 20px; } }
 
+/* ---------- v1.2.3 another device as the camera ---------- */
+.cam-where { display: flex; flex-direction: column; gap: 6px; max-height: calc(56 * var(--vh)); overflow: auto; } .cam-where .list-item { flex: none; text-align: left; border-radius: var(--r-l); } .cam-where .section-title { margin: 8px 4px 0; }
+.cam-where .lead { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--primary-container); color: var(--on-primary-container); }
+.cam-wait { height: 6px; border-radius: 3px; align-self: stretch; background: var(--surface-container-highest); overflow: hidden; } .cam-wait::after { content: ""; display: block; width: 35%; height: 100%; border-radius: 3px; background: var(--primary); animation: camwait 1.6s ease-in-out infinite alternate; }
+@keyframes camwait { from { transform: translateX(-20%); } to { transform: translateX(205%); } }
+.cam-page { display: flex; flex-direction: column; gap: 14px; min-height: calc(100 * var(--vh)); padding: env(safe-area-inset-top) 6px calc(16px + env(safe-area-inset-bottom)); max-width: 620px; margin: 0 auto; width: 100%; }
+.cam-page-view { align-self: center; width: min(100%, calc(56 * var(--vh))); aspect-ratio: 1; border-radius: var(--r-xl); background: #111; }
+.cam-status.lost, .cam-status.away { background: var(--error-container); color: var(--on-error-container); }
+
 /* ---------- v1.2.1 camera scoring ---------- */
 .cam-src { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; z-index: -1; }
 .dialog:has(.cam-wiz.live) { width: calc(100 * var(--vw)); height: calc(100 * var(--vh)); max-width: none; max-height: none; padding: 0; border-radius: 0; background: #000; overflow: hidden; }

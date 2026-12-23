@@ -11,12 +11,13 @@ import { isValidVisitScore, minCheckoutDarts, checkoutRoute, evaluateDarts, dart
 import { callScore, callRequire, speak } from '../voice.js';
 import { modeName } from './common.js';
 import { StatsTable } from './statstable.js';
-import { CamButton, closeCamera, useCamera } from './camera.js';
+import { CamButton, leaveGame, useCamera } from './camera.js';
+import { gameOpen } from '../cam/remote.js';
 
 export function Game() {
   const st = useStore();
   const a = st.active;
-  useEffect(() => closeCamera, []); // v1.2.1: leaving the match switches the camera off
+  useEffect(() => { gameOpen(true); return leaveGame; }, []); // leaving the match switches the camera off (v1.2.3: another device stays paired)
   if (!a) return null;
   if (a.type === 'x01') return html`<${X01Game} a=${a} />`;
   if (a.type === 'cricket') return html`<${CricketGame} a=${a} />`;

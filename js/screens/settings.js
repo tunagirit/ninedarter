@@ -3,6 +3,7 @@ import { useStore, update, exportData, importData, resetAll } from '../store.js'
 import { t } from '../i18n.js';
 import { Icon, Btn, Seg, Switch, Slider, confirmDialog, snack, openDialog } from '../ui.js';
 import { availableVoices, speak } from '../voice.js';
+import { go } from '../match.js';
 import { TopBar } from './common.js';
 import { OfflinePlayers } from './players.js';
 import { deleteSamples, clearQueue } from '../cam/samples.js';
@@ -89,6 +90,7 @@ export function Settings() {
 
     <div class="title-m section-title" style="margin:8px 4px 0">${t('cam.title')}</div>
     <div class="list">
+      <${Row} icon="phonelink" title=${t('link.useThis')} sub=${t('link.useThisSub')}><${Btn} kind="filled" size="xs" onClick=${() => go('#/camera')}>${t('link.open')}<//><//>
       <${Row} icon="volunteer_activism" title=${t('cam.share')} sub=${t('cam.shareSub')}><${Switch} checked=${s.camShare === true} onChange=${(v) => { set('camShare', v); if (!v) clearQueue(); }} label=${t('cam.share')} /><//>
       <${Row} icon="model_training" title=${t('cam.learned')} sub=${t('cam.learnedSub', { n: (s.camLearn2 || []).length })}><${Btn} kind="tonal" size="xs" disabled=${!(s.camLearn2 || []).length} onClick=${() => { set('camLearn2', []); snack(t('cam.learnReset')); }}>${t('settings.reset')}<//><//>
       ${st.account && html`<${Row} icon="delete" title=${t('cam.delete')} sub=${t('cam.deleteSub')}><${Btn} kind="tonal" size="xs" onClick=${async () => { if (!(await confirmDialog({ title: t('cam.deleteQ'), text: t('cam.deleteSub'), ok: t('common.delete'), cancel: t('common.cancel'), danger: true, icon: 'delete' }))) return; try { await deleteSamples(); snack(t('cam.deleted')); } catch { snack(t('cam.deleteFail')); } }}>${t('common.delete')}<//><//>`}
@@ -107,7 +109,7 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.2.2 · ${t('settings.about')}</span>
+      <span class="body-m muted">v1.2.3 · ${t('settings.about')}</span>
       <span class="by-renstek">by <img class="rs-mark" src="icons/renstek-mark.svg" alt="" width="20" height="20" /><b>renstek</b></span>
       <div class="row wrap" style="justify-content:center;gap:6px">
         <a class="btn tonal s" href="https://instagram.com/renstekk" target="_blank" rel="noopener"><${Icon} n="photo_camera" />@renstekk</a>

@@ -1,4 +1,4 @@
-// v1.2.2 camera scoring — camera stream, frame loop and shared state. All pictures are processed on this device.
+// v1.2.3 camera scoring — camera stream, frame loop and shared state. All pictures are processed on this device.
 import { useState, useEffect } from '../../vendor/preact-htm.js';
 import { getState, update } from '../store.js';
 import { Tracker, buildMap, cameraPose, fromCorners, snapCorners, scoreCorners, findBoard, validCorners, warp, project, EXT, SIZE } from './vision.js';
@@ -6,23 +6,31 @@ import { learnedH0 } from './samples.js';
 
 export const camSupported = () => !!navigator.mediaDevices?.getUserMedia;
 
-/** status: off | setup | init (reading the empty board) | throw | takeout (waiting until the darts are pulled) | moved | error */
-let S = { status: 'off', live: false, moving: false, dartsOnBoard: 0, error: null };
+/** status: off | setup | init (reading the empty board) | throw | takeout (waiting until the darts are pulled) | moved | error; another device as camera: also lost | away */
+let S = { status: 'off', live: false, moving: false, dartsOnBoard: 0, error: null, remote: false };
 const subs = new Set(), handlers = new Set();
 const set = (p) => { let ch = false; for (const k in p) if (S[k] !== p[k]) ch = true; if (!ch) return; S = { ...S, ...p }; subs.forEach((f) => f(S)); };
 export const camState = () => S;
 export function useCam() { const [, r] = useState(0); useEffect(() => { const f = () => r((x) => x + 1); subs.add(f); return () => subs.delete(f); }, []); return S; }
 /** Events: { type: 'dart', dart, picture } and { type: 'takeout' } */
 export function onCam(fn) { handlers.add(fn); return () => handlers.delete(fn); }
-const emit = (e) => [...handlers].forEach((f) => f(e));
+export const listening = () => handlers.size > 0;
+export const emit = (e) => [...handlers].forEach((f) => f(e));
 
 let stream = null, video = null, timer = 0, session = 0, cal = null, tracker = null, paused = false, waiting = false, restarting = false, check = false, retryAt = 0, lost = null, oddSince = 0;
 const full = document.createElement('canvas'), crop = document.createElement('canvas');
 export const camVideo = () => video;
-export const calibration = () => cal;
+export const calibration = () => (R ? null : cal);
 /** The newest straightened picture (RGB) — for the live view and for adding a dart by hand. */
 export let view = null;
 export let viewN = 0;
+
+// ---------- v1.2.3: the camera is another device (cam/remote.js); the game keeps using the same functions ----------
+let R = null;
+export const remote = () => R;
+export function setRemote(r) { if (r && S.live && !R) stopCamera(); R = r; view = null; if (!r) set({ status: 'off', live: false, moving: false, dartsOnBoard: 0, error: null, remote: false }); }
+export const remoteState = (p) => { if (R) set(p); };
+export function setView(rgb) { view = rgb; viewN++; }
 
 // ---------- camera ----------
 export async function openCamera(deviceId) {
@@ -93,17 +101,18 @@ export function startScoring(pts, w, h, deviceId) {
   clearTimeout(timer); loop();
 }
 export function stopCamera() {
+  if (R) return R.stop();
   session++; clearTimeout(timer); closeStream();
   tracker = null; view = null; cal = null;
   set({ status: 'off', live: false, moving: false, dartsOnBoard: 0, error: null });
 }
 /** Bot's turn: keep the picture, do not count. */
-export function pauseCam(v) { paused = v; }
+export function pauseCam(v) { if (R) return R.pause(v); paused = v; }
 /** The visit is entered. Darts still in the board must be pulled before the next player's darts count. */
-export function visitDone() { if (tracker?.darts.length) { waiting = true; set({ status: 'takeout' }); } }
+export function visitDone() { if (R) return R.visit(); if (tracker?.darts.length) { waiting = true; set({ status: 'takeout' }); } }
 /** "The board is empty now": read the empty board again. */
-export function rezero() { if (!tracker) return; tracker.reset(); waiting = false; lost = null; set({ status: 'init', dartsOnBoard: 0 }); }
-export const setLearned = () => { if (tracker) tracker.h0 = learnedH0(); };
+export function rezero() { if (R) return R.rezero(); if (!tracker) return; tracker.reset(); waiting = false; lost = null; set({ status: 'init', dartsOnBoard: 0 }); }
+export const setLearned = (v) => { if (R) return R.learned(); if (tracker) tracker.h0 = typeof v === 'number' ? v : learnedH0(); };
 
 function loop() {
   const t0 = performance.now();
@@ -186,7 +195,7 @@ export function paint(rgb, canvas, { x = 0, y = 0, span = EXT } = {}) {
   c.fillStyle = '#111'; c.fillRect(0, 0, canvas.width, canvas.height);
   c.drawImage(buf, x - span + EXT, EXT - y - span, span * 2, span * 2, 0, 0, canvas.width, canvas.height);
 }
-export function toJpeg(rgb) {
-  return new Promise((res) => { const c = document.createElement('canvas'); c.width = c.height = SIZE; paint(rgb, c); c.toBlob(res, 'image/jpeg', 0.78); });
+export function toJpeg(rgb, q = 0.78) {
+  return new Promise((res) => { const c = document.createElement('canvas'); c.width = c.height = SIZE; paint(rgb, c); c.toBlob(res, 'image/jpeg', q); });
 }
 export const shareOn = () => getState().settings.camShare === true;

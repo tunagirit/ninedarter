@@ -345,3 +345,92 @@ revoke execute on function public.cam_tuning() from public;
 grant execute on function public.cam_tuning() to anon, authenticated;
 
 commit;
+
+-- ====================================================================================================
+-- v1.2.3: another device as the camera — my own second device, or a friend's phone after they accept.
+-- The table only pairs two devices. Darts and board pictures go over a private realtime channel "cam:<id>"
+-- that only the two paired accounts can join; nothing of that is stored.
+-- ====================================================================================================
+begin;
+
+create table if not exists public.cam_links (
+  id uuid primary key default gen_random_uuid(),
+  screen uuid not null references public.profiles (id) on delete cascade,
+  camera uuid not null references public.profiles (id) on delete cascade,
+  screen_dev text not null check (char_length(screen_dev) between 8 and 40),
+  screen_name text not null default '' check (char_length(screen_name) <= 40),
+  cam_dev text check (char_length(cam_dev) between 8 and 40),
+  cam_name text check (char_length(cam_name) <= 40),
+  status text not null default 'pending' check (status in ('pending', 'accepted', 'declined', 'ended')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists cam_links_screen on public.cam_links (screen, created_at desc);
+create index if not exists cam_links_camera on public.cam_links (camera, created_at desc);
+alter table public.cam_links enable row level security;
+-- read only for clients; every change goes through the functions below
+revoke all on public.cam_links from anon, authenticated;
+grant select on public.cam_links to authenticated;
+drop policy if exists "cam links read own" on public.cam_links;
+create policy "cam links read own" on public.cam_links for select to authenticated using (auth.uid() in (screen, camera));
+
+-- Ask for a camera: my own other device (who = me) or a friend.
+create or replace function public.cam_ask(who uuid, dev text, dev_name text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); new_id uuid;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if who is null or (who <> me and not public.are_friends(me, who)) then raise exception 'not friends' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 7));
+  if (select count(*) from public.cam_links where screen = me and created_at > now() - interval '10 minutes') >= 20 then
+    raise exception 'rate limit: too many camera requests' using errcode = 'P0001';
+  end if;
+  delete from public.cam_links where screen = me and created_at < now() - interval '1 day';
+  update public.cam_links set status = 'ended', updated_at = now() where screen = me and screen_dev = dev and status in ('pending', 'accepted');
+  insert into public.cam_links (screen, camera, screen_dev, screen_name) values (me, who, dev, left(coalesce(dev_name, ''), 40)) returning id into new_id;
+  return new_id;
+end $$;
+
+-- Answer a request. The first device that accepts gets it; a request is valid for 3 minutes.
+create or replace function public.cam_answer(link uuid, ok boolean, dev text, dev_name text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.cam_links set status = case when ok then 'accepted' else 'declined' end, cam_dev = dev, cam_name = left(coalesce(dev_name, ''), 40), updated_at = now()
+   where id = link and camera = auth.uid() and status = 'pending' and created_at > now() - interval '3 minutes'
+     and not (screen = camera and screen_dev = dev);
+  return found;
+end $$;
+
+-- Either side can end it at any time.
+create or replace function public.cam_end(link uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.cam_links set status = 'ended', updated_at = now()
+   where id = link and auth.uid() in (screen, camera) and status in ('pending', 'accepted') $$;
+
+-- Requests waiting for me (server clock, so a wrong phone clock does not matter).
+create or replace function public.cam_pending() returns setof public.cam_links
+language sql stable security invoker set search_path = '' as $$
+  select * from public.cam_links where camera = auth.uid() and status = 'pending' and created_at > now() - interval '3 minutes' order by created_at desc limit 5 $$;
+
+-- May I use this realtime channel? Only the two paired accounts, only while accepted, 12 hours at most.
+create or replace function public.cam_topic_ok(topic text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.cam_links l where 'cam:' || l.id::text = topic and auth.uid() in (l.screen, l.camera)
+    and l.status = 'accepted' and l.updated_at > now() - interval '12 hours') $$;
+
+revoke execute on function public.cam_ask(uuid, text, text), public.cam_answer(uuid, boolean, text, text), public.cam_end(uuid), public.cam_pending(), public.cam_topic_ok(text) from public, anon;
+grant execute on function public.cam_ask(uuid, text, text), public.cam_answer(uuid, boolean, text, text), public.cam_end(uuid), public.cam_pending(), public.cam_topic_ok(text) to authenticated;
+
+drop policy if exists "cam link receive" on realtime.messages;
+create policy "cam link receive" on realtime.messages for select to authenticated using (extension = 'broadcast' and public.cam_topic_ok((select realtime.topic())));
+drop policy if exists "cam link send" on realtime.messages;
+create policy "cam link send" on realtime.messages for insert to authenticated with check (extension = 'broadcast' and public.cam_topic_ok((select realtime.topic())));
+
+-- requests and answers show up at once (row level security applies here too)
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'cam_links') then
+    alter publication supabase_realtime add table public.cam_links;
+  end if;
+end $$;
+
+commit;

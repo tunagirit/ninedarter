@@ -5,7 +5,7 @@ import { getState, update } from '../store.js';
 import { sb } from '../cloud.js';
 
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-const PRIOR_N = 12, KEEP = 60, APP = '1.2.2';
+const PRIOR_N = 12, KEEP = 60, APP = '1.2.3';
 
 /** Length (mm) of the metal point the camera does not see: shared starting value + what was learned on this device. */
 export function learnedH0(s = getState().settings) {
@@ -23,8 +23,8 @@ export function residual(dart, h0, tip) {
 /**
  * A finished visit. darts: [{ n, m, det (what the camera saw or null), tip (exact point tapped by the player or null), fixed, h0, picture }]
  */
-export async function learn(darts, pose, toJpeg) {
-  const share = getState().settings.camShare === true, rows = [];
+export async function learn(darts, pose, toJpeg, may = true) {
+  const share = may && getState().settings.camShare === true, rows = [];
   for (const d of darts) {
     if (!d.det && !d.tip) continue;
     const h = d.fixed ? (d.tip ? residual(d.det, d.h0, d.tip) : null) : residual(d.det, d.h0, d.det);

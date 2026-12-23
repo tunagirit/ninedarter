@@ -1,4 +1,4 @@
-// v1.2.2 camera scoring — setup wizard, the panel shown during a game and the "where did it land?" dialog.
+// v1.2.3 camera scoring — setup wizard, the panel shown during a game and the "where did it land?" dialog.
 import { html, useState, useEffect, useRef } from '../../vendor/preact-htm.js';
 import { useStore, update, getState } from '../store.js';
 import { t } from '../i18n.js';
@@ -7,6 +7,8 @@ import { dartLabel, segmentAt, BOARD_ORDER, R } from '../darts.js';
 import * as cam from '../cam/engine.js';
 import { findBoard, snapCorners, scoreCorners, rotateCorners, validCorners, fromCorners, cameraPose, project, judge, CAL_POINTS } from '../cam/vision.js';
 import { learn, learnedH0, loadPrior, flush } from '../cam/samples.js';
+import { chooseCamera } from './camlink.js';
+import { gameOpen } from '../cam/remote.js';
 
 const MISS = { n: 0, m: 1 };
 const labelOf = (d) => (d.n === 0 ? t('game.miss') : dartLabel(d));
@@ -226,24 +228,29 @@ function Wizard({ close }) {
   </div>`;
 }
 
-let wizardOpen = false;
+let wizardOpen = false, closeWizard = null;
+export const cancelWizard = () => closeWizard?.(false);
 export async function openCamera() {
+  if (cam.remote()) { cam.remote().recal(); return; } // the camera is another device: it opens its own setup
   if (wizardOpen) return;
   if (!cam.camSupported()) return snack(t('cam.errNoApi'));
   wizardOpen = true; loadPrior();
   const wasLive = cam.camState().live;
   if (wasLive) cam.stopCamera();
-  const ok = await openDialog((close) => html`<${Wizard} close=${close} />`);
-  wizardOpen = false;
+  const ok = await openDialog((close) => { closeWizard = close; return html`<${Wizard} close=${close} />`; });
+  wizardOpen = false; closeWizard = null;
   if (!ok) cam.stopCamera();
   return !!ok;
 }
 export function closeCamera() { if (cam.camState().status !== 'off') { cam.stopCamera(); flush(); } }
 
+/** The match is left: my own camera goes off, another device stays paired for the next match. */
+export function leaveGame() { gameOpen(false); if (!cam.remote()) closeCamera(); else flush(); }
+
 export function CamButton() {
   const c = cam.useCam();
   return html`<${IconBtn} icon=${c.live ? 'videocam' : 'photo_camera'} fill=${c.live} kind=${c.live ? 'tonal' : ''} title=${t(c.live ? 'cam.turnOff' : 'cam.title')} onClick=${async () => {
-    if (!c.live) return openCamera();
+    if (!c.live) { const w = await chooseCamera(); return w === 'here' ? openCamera() : undefined; }
     closeCamera(); snack(t('cam.off'));
   }} />`;
 }
@@ -320,7 +327,7 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
 
   const enter = (list) => {
     const p = props.current; if (p.skip) return;
-    learn(list, cam.calibration()?.pose, cam.toJpeg).then(cam.setLearned).catch(() => {});
+    learn(list, cam.calibration()?.pose, cam.toJpeg, cam.remote()?.share !== false).then(cam.setLearned).catch(() => {});
     put([]);
     p.submit(list.map(strip));
   };
@@ -343,7 +350,7 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
   useEffect(() => {
     if (!c.live) return;
     return cam.onCam((e) => {
-      if (e.type === 'dart') queue(() => add({ n: e.dart.seg.n, m: e.dart.seg.m, det: e.dart, picture: e.picture, h0: learnedH0(), sure: e.dart.sure }));
+      if (e.type === 'dart') queue(() => add({ n: e.dart.seg.n, m: e.dart.seg.m, det: e.dart, picture: e.picture, h0: e.h0 ?? learnedH0(), sure: e.dart.sure }));
       if (e.type === 'takeout') queue(() => { if (ref.current.length && !props.current.skip && !props.current.bull) enter(props.current.done(ref.current.map(strip)) ? ref.current : [...ref.current, ...Array.from({ length: 3 - ref.current.length }, () => ({ ...MISS }))]); });
     });
   }, [c.live]);
@@ -385,8 +392,8 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
     put(l.slice(0, cut));
   };
 
-  const status = skip ? 'cam.sWait' : c.status === 'throw' && over ? 'cam.sDone' : { init: 'cam.sInit', throw: 'cam.sThrow', takeout: 'cam.sTakeout', moved: 'cam.sMoved', error: c.error || 'cam.errOther' }[c.status] || 'cam.sInit';
-  const icon = { init: 'hourglass_top', throw: over ? 'done_all' : 'sports_score', takeout: 'back_hand', moved: 'warning', error: 'error' }[c.status] || 'photo_camera';
+  const status = skip ? 'cam.sWait' : c.status === 'throw' && over ? 'cam.sDone' : { init: 'cam.sInit', throw: 'cam.sThrow', takeout: 'cam.sTakeout', moved: 'cam.sMoved', error: c.error || 'cam.errOther', setup: 'cam.sSetup', lost: 'cam.sLost', away: 'cam.sAway' }[c.status] || 'cam.sInit';
+  const icon = { init: 'hourglass_top', throw: over ? 'done_all' : 'sports_score', takeout: 'back_hand', moved: 'warning', error: 'error', setup: 'center_focus_strong', lost: 'wifi_off', away: 'phone_locked' }[c.status] || 'photo_camera';
   const panel = c.live && html`<div class="cam-panel">
     <div class=${'cam-status ' + c.status + (over ? ' over' : '')} role="status"><${Icon} n=${icon} /><span class="grow title-s">${t(status)}</span>
       ${(c.status === 'takeout' || c.status === 'moved') && html`<${Btn} kind="filled" size="xs" onClick=${() => cam.rezero()}>${t('cam.empty')}<//>`}
