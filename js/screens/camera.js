@@ -345,12 +345,19 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
     if (p.ask) { d = await p.ask(d); if (!d) return; }
     put([...ref.current, d]);
   };
+  const drop = (id) => { // it fell out before it was pulled: the dart is thrown, but it does not score
+    const i = ref.current.findIndex((d) => d.det && d.det.id === id); if (i < 0 || props.current.skip) return;
+    haptic([20, 60, 20]); snack(t('cam.fellMsg', { n: label(ref.current[i]) }));
+    put(ref.current.map((d, k) => (k === i ? { ...MISS, det: null, picture: d.picture, h0: d.h0, sure: false, why: 'fell' } : d)));
+  };
   const queue = (fn) => { chain.current = chain.current.then(fn).catch((e) => console.warn(e)); };
 
   useEffect(() => {
     if (!c.live) return;
     return cam.onCam((e) => {
       if (e.type === 'dart') queue(() => add({ n: e.dart.seg.n, m: e.dart.seg.m, det: e.dart, picture: e.picture, h0: e.h0 ?? learnedH0(), sure: e.dart.sure }));
+      if (e.type === 'bounce') queue(() => { if (!props.current.bull) return add({ ...MISS, det: null, picture: e.picture, h0: learnedH0(), sure: false, why: 'bounce' }); });
+      if (e.type === 'fell') queue(() => { if (!props.current.bull) drop(e.id); });
       if (e.type === 'takeout') queue(() => { if (ref.current.length && !props.current.skip && !props.current.bull) enter(props.current.done(ref.current.map(strip)) ? ref.current : [...ref.current, ...Array.from({ length: 3 - ref.current.length }, () => ({ ...MISS }))]); });
     });
   }, [c.live]);
@@ -384,7 +391,7 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
     if (!r) return;
     const l = [...ref.current];
     if (r === 'remove') return put(l.filter((_, k) => k !== i));
-    let nd = { ...(d || { det: null, h0: learnedH0(), picture }), n: r.n, m: r.m, tip: r.tip, fixed: true, sure: true, bed: false };
+    let nd = { ...(d || { det: null, h0: learnedH0(), picture }), n: r.n, m: r.m, tip: r.tip, fixed: true, sure: true, why: null, bed: false };
     if (ask) { nd = await ask(nd); if (!nd) return; }
     if (d) l[i] = nd; else if (l.length < 3) l.push(nd);
     // a corrected dart can end the visit earlier (bust/checkout): drop what came after it
@@ -401,7 +408,7 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
     <div class="cam-main">
       <canvas ref=${live} class="cam-view" onClick=${() => !bull && !over && ref.current.length < 3 && fix(-1)}></canvas>
       <div class="cam-slots">${[0, 1, 2].map((i) => { const d = darts[i]; return html`<button class=${'cam-slot' + (d ? ' filled' : i === darts.length && !over ? ' next' : '') + (d && !d.sure ? ' unsure' : '')} disabled=${!d} onClick=${() => fix(i)} aria-label=${d ? label(d) : String(i + 1)}>
-        ${d ? html`<b>${label(d)}</b><small>${d.sure ? t('cam.tapFix') : t('cam.unsure')}</small>` : html`<${Icon} n="arrow_upward" />`}</button>`; })}</div>
+        ${d ? html`<b>${label(d)}</b><small>${d.why ? t('cam.' + d.why) : d.sure ? t('cam.tapFix') : t('cam.unsure')}</small>` : html`<${Icon} n="arrow_upward" />`}</button>`; })}</div>
     </div>
     ${!bull && html`<div class="cam-actions">
       <button class="key alt" disabled=${skip || over || darts.length > 2} onClick=${() => fix(-1)}><${Icon} n="add_location_alt" /> ${t('cam.addDart')}</button>

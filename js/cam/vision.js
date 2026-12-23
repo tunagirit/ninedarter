@@ -410,7 +410,7 @@ export function difference(ref, cur, out = new Uint8ClampedArray(SIZE * SIZE)) {
     }
     out[p] = d;
   }
-  out.raw = raw; out.kind = kind;
+  out.raw = raw; out.kind = kind; out.bed = rgb;
   return out;
 }
 /**
@@ -537,7 +537,52 @@ function exact(diff, w, m, dx, dy, len, T, fx, fy, h, state) {
     else { const q = tip - (state.point || 20) * grow; end = Math.max(-6, Math.min(6, q)) * 0.5; }
   }
   end += 1.7;
+  const nd = needle(diff, w, m, { ox, oy, dx, dy, len, fx, fy, h, val, end: end - 1.7 }, state);
+  if (nd) return { x: ox + dx * nd.tip, y: oy + dy * nd.tip, dx, dy, seen: nd.seen ?? seen, point, moved: nd.seen !== undefined, needle: { n: nd.n }, clear: nd.clear };
   return { x: ox + dx * end, y: oy + dy * end, dx, dy, seen, point };
+}
+
+/**
+ * v1.2.4: the thick barrel is the part of a dart that is always seen well, but it is not where the dart is stuck. So: find
+ * the front edge of the barrel, then follow the thin metal point from there down to the board. How long that is differs
+ * from player to player, so it is measured on the darts whose point shows clearly (remember()) and used for the others.
+ */
+export const NEEDLE = 20;                                            // mm from the barrel to the board when nothing is known yet
+const usual = (state) => { const v = state.visit?.length ? state.visit : state.needles || []; if (!v.length) return NEEDLE; const q = [...v].sort((x, y) => x - y), n = Math.min(3, q.length); return (NEEDLE + q[q.length >> 1] * n) / (1 + n); };
+function needle(diff, w, m, { ox, oy, dx, dy, len, val, end }, state) {
+  const g = len / (DART * m.k); if (g < 0.3) return null;           // looks straight along the dart
+  const A = -46, n = Math.ceil(len * 0.8) - A, wd = new Float32Array(n), at = (s, t) => val(ox + dx * s - dy * t, oy + dy * s + dx * t, 0.75);
+  for (let i = 0; i < n; i++) { let v = 0; for (let t = -6; t <= 6; t += 0.5) v += at(i + A, t) + at(i + A + 0.5, t); wd[i] = v / 4; }
+  const W = (s) => { const i = Math.round(s) - A; return i > 0 && i < n - 1 ? (wd[i - 1] + wd[i] * 2 + wd[i + 1]) / 4 : 0; };
+  // the front edge of the barrel: from inside a thick, even stretch down to where it gets thin (its far end may not show)
+  let best = null;
+  for (let c = 16 * g; c <= 50 * g; c += 2) {
+    const near = []; for (let s = c - 7 * g; s <= c + 7 * g; s++) near.push(W(s)); near.sort((p, q) => p - q); const B = near[near.length >> 1]; if (B < 3.4) continue;
+    let F = c; const thin = B * 0.62; while (F > -34 && !(W(F) < thin && W(F - 1) < thin * 1.05)) F--;
+    if (F <= -34 || c - F < 8 * g) continue;
+    const q = -Math.abs(F / g - NEEDLE) / 12 - Math.abs(B - 7.5) / 4 - (near[(near.length * 0.8) | 0] - near[(near.length * 0.2) | 0]) / B; if (!best || q > best.q) best = { F, B, q };
+  }
+  if (!best) return null;
+  let { F, B } = best; { const p = W(F), q = W(F + 1); if (q > p) F += Math.max(0, Math.min(1, (B * 0.62 - p) / (q - p))); }
+  // how well a thin line stands out in front of it, and on which bed
+  const lim = Math.min(46 * g, F - A - 14), e = [], p = [], bed = diff.bed;
+  for (let i = 0; i < lim + 6; i++) {
+    const s = F - 0.5 - i, c = Math.max(at(s, 0), at(s, 1), at(s, -1), at(s, 0.5), at(s, -0.5)), side = (at(s, 4) + at(s, 5) + at(s, 6)) / 3, other = (at(s, -4) + at(s, -5) + at(s, -6)) / 3;
+    e.push(Math.max(0, Math.min(1, c * 1.15 - Math.min(side, other) * 0.75 - Math.max(side, other) * 0.35)));
+    const u = Math.max(0, Math.min(SIZE - 1, (ox + dx * s + EXT) | 0)), v = Math.max(0, Math.min(SIZE - 1, (EXT - oy - dy * s) | 0)), o = (v * SIZE + u) * 3, hi = Math.max(bed[o], bed[o + 1], bed[o + 2]), lo = Math.min(bed[o], bed[o + 1], bed[o + 2]);
+    p.push(hi < 90 ? 0 : lo > 90 ? 2 : 1);
+  }
+  // the shadow of the point can lie on one line with it and looks just like it
+  let twin = 0; { const X = m.tx + m.sx, Y = m.ty + m.sy, l = Math.hypot(X, Y); if ((m.sx || m.sy) && l > 0.05 && (X * dx + Y * dy) / l < -0.93) twin = l / g; }
+  let run = 0, gap = 0, thin = 0;
+  for (let i = 0; i < lim; i++) { if (e[i] > 0.33) { run = i + 1; gap = 0; } else if (++gap > (run < 3 ? 5 : 3)) break; }
+  if (twin) for (let i = 2, wide = 0; i < lim; i++) { if (W(F - i) > B * 0.6) { if (++wide > 3) { thin = i - 3; break; } } else wide = 0; } // where the shadow of the barrel begins
+  const mu = usual(state) * g, old = F - end, LO = 8.5 * g, HI = 40 * g, sees = run >= LO && run <= HI && !twin;
+  const cut = (i) => { for (let j = Math.max(1, i - 2); j <= i + 2 && j < p.length; j++) if (p[j] !== p[j - 1]) return true; return false; };
+  const done = (N, seen, clear = false) => ({ tip: F - N + 1.2, front: F, n: N / g, seen, clear });
+  if (old < LO) { if (run > old + 2.5 && run <= HI) return done(run / (1 + twin * 0.3), !twin, sees); if (run < 5 * g) return done(mu, false); } // that was the front of the barrel
+  if ((state.needles || []).length > 1 && old < mu * 0.55 && Math.abs(run - old) < 4 && cut(run)) return done(mu, false); // the point goes on, on a bed of its own colour
+  return done(old - 0.5, undefined, sees && Math.abs(run - old) < 3 && !cut(run));
 }
 
 function findOne(diff, w, T, pose, h0, taken, state) {
@@ -604,16 +649,17 @@ function findOne(diff, w, T, pose, h0, taken, state) {
   if (best.sx || best.sy) paintOver(best.tx + best.sx, best.ty + best.sy, 0, 0, FAR, cover);
   const e = exact(diff, w, best, dx, dy, len, T, fx, fy, h, state);
   best = { ...best, x: e.x, y: e.y }; dx = e.dx; dy = e.dy;
-  const kk = Math.hypot(best.x - fx, best.y - fy) / h, x = best.x - dx * h0 * kk, y = best.y - dy * h0 * kk;
+  const kk = Math.hypot(best.x - fx, best.y - fy) / h, off = e.moved ? 0 : h0 * kk, x = best.x - dx * off, y = best.y - dy * off;
   let hidden = false;
   if (taken) { const X = Math.round(best.x + dx * 3 + EXT), Y = Math.round(EXT - best.y - dy * 3); for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (X + i >= 0 && Y + j >= 0 && X + i < SIZE && Y + j < SIZE && taken[(Y + j) * SIZE + X + i]) hidden = true; }
   const clear = !second || second.s < best.s * 0.9, j = judge(x, y, hidden);
-  return { x, y, k: kk, dir: { x: dx, y: dy }, len, n: strong, px, cover, support: best.s, body, light: best.sx || best.sy ? [best.sx, best.sy] : null, size: best.k, point: e.point, hidden, ...j, sure: j.sure && clear && best.s > 24 && (e.seen || j.margin > 7) };
+  return { x, y, k: kk, dir: { x: dx, y: dy }, len, n: strong, px, cover, support: best.s, body, light: best.sx || best.sy ? [best.sx, best.sy] : null, size: best.k, point: e.point, needle: e.needle || null, clearPoint: !!e.clear, hidden, ...j, sure: j.sure && clear && best.s > 24 && (e.seen || j.margin > 7) };
 }
 /** Carry what one dart taught to the next: where the shadows fall and how long this player's darts are. */
 export function remember(state, d) {
   if (d.guess || d.support < 24) return;
   if (d.light) { const l = state.lights ||= [], near = l.find(([x, y]) => Math.hypot(x - d.light[0], y - d.light[1]) < 0.16); if (near) { near[0] += (d.light[0] - near[0]) * 0.3; near[1] += (d.light[1] - near[1]) * 0.3; } else { l.unshift([...d.light]); l.length = Math.min(l.length, 4); } }
+  if (d.clearPoint && d.needle) { (state.visit ||= []).push(d.needle.n); (state.needles ||= []).push(d.needle.n); if (state.needles.length > 12) state.needles.shift(); }
   if (!d.hidden) state.size = state.size ? state.size * 0.8 + d.size * 0.2 : 1 + (d.size - 1) * 0.5;
 }
 
@@ -650,8 +696,8 @@ export function judge(x, y, hidden = false) {
  *  { type: 'moved' }            the picture changed for good: the camera was bumped or the light switched
  */
 export class Tracker {
-  constructor({ pose = null, h0 = 0, state = {} } = {}) { this.pose = pose; this.h0 = h0; this.state = state; this.reset(); }
-  reset() { this.mode = 'init'; this.blank = null; this.ref = null; this.prev = null; this.darts = []; this.still = 0; this.sum = null; this.sumN = 0; this.noise = 3; this.odd = 0; this.checkAt = 0; this.dirty = true; this.taken = null; this.gone = 0; this.settle = false; this.warned = false; }
+  constructor({ pose = null, h0 = 0, state = {} } = {}) { this.pose = pose; this.h0 = h0; this.state = state; this.ids = 0; this.reset(); }
+  reset() { this.mode = 'init'; this.blank = null; this.ref = null; this.prev = null; this.darts = []; this.still = 0; this.sum = null; this.sumN = 0; this.noise = 3; this.odd = 0; this.checkAt = 0; this.dirty = true; this.taken = null; this.gone = 0; this.settle = false; this.warned = false; this.ep = null; }
   /** What counts as a change, from the noise of this camera (three pictures are averaged). */
   get T() { return Math.max(14, Math.min(40, this.noise * 4.5)); }
 
@@ -670,10 +716,11 @@ export class Tracker {
     const ev = [], mv = this.motion(rgb);
     this.prev = new Uint8ClampedArray(rgb);
     this.moving = mv > 0.0012;
+    if (this.ref && (this.moving || this.ep)) this.watch(rgb, now);
     // darts are pulled: noticed at once, even while the hand is still in front of the board
     if (this.darts.length && this.blank && (this.moving || this.dirty)) {
       if (this.pulled(rgb)) this.gone++; else this.gone = 0;
-      if (this.gone >= 2) { this.empty(); ev.push({ type: 'takeout' }); return ev; }
+      if (this.gone >= 2 && !(this.darts.length === 1 && !this.hand)) { this.empty(); ev.push({ type: 'takeout' }); return ev; }
     }
     if (this.moving) { this.still = 0; this.sum = null; this.dirty = true; return ev; }
     this.still++;
@@ -690,27 +737,52 @@ export class Tracker {
     this.look(avg, now, ev);
     return ev;
   }
-  setBlank(avg) { this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; this.gone = 0; this.settle = false; this.warned = false; }
+  setBlank(avg) { this.state.visit = []; this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; this.gone = 0; this.settle = false; this.warned = false; }
   /** All darts are out: count again from the stored empty board. */
-  empty() { this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.gone = 0; this.dirty = true; this.settle = true; }
+  empty() { this.state.visit = []; this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.gone = 0; this.dirty = true; this.settle = true; }
+
+  /**
+   * v1.2.4: what moves in front of the board between two calm pictures. A hand or a person is big; a dart that hits a wire
+   * is small, is only there for a moment, and falls down.
+   */
+  watch(rgb, now) {
+    const e = this.ep ||= { max: 0, seen: [] }, { lo, hi } = this.ref, T = this.T + 8; let n = 0, X = 0, Y = 0, XX = 0, YY = 0;
+    for (let y = 0; y < SIZE; y += 3) for (let x = 0; x < SIZE; x += 3) {
+      const p = y * SIZE + x; if (!inBoard[p] || this.taken?.[p]) continue;
+      const o = p * 3; let c = 0; for (let k = 0; k < 3; k++) { const v = rgb[o + k]; c = Math.max(c, v - hi[o + k], lo[o + k] - v); }
+      if (c > T) { n++; X += x; Y += y; XX += x * x; YY += y * y; }
+    }
+    e.max = Math.max(e.max, n * 9);
+    if (n * 9 > 250) e.seen.push({ now, y: -Y / n, r: Math.sqrt(Math.max(0, XX / n - (X / n) ** 2 + YY / n - (Y / n) ** 2)) });
+  }
+  /** Was something as big as a hand in front of the board since the last calm picture? */
+  get hand() { return !!this.ep && this.ep.max > NBOARD * 0.075; }
+  bounced() {
+    const l = this.ep?.seen; if (!l || l.length < 2 || this.hand) return false;
+    return l[l.length - 1].now - l[0].now <= 1200 && l.every((q) => q.r < 105) && l[0].y - Math.min(...l.map((q) => q.y)) > 20;
+  }
 
   /** Is the board visible again in every place where a dart was? A hand in front of it is not the board. */
-  pulled(rgb) {
+  pulled(rgb) { return this.bare(rgb).length === this.darts.length; }
+  /** The darts that are no longer there. */
+  bare(rgb) { const q = this.free(rgb); return this.darts.filter((_, i) => q[i] >= 0.78); }
+  /** For each dart: how much of its place looks like the empty board (0..1). */
+  free(rgb, darts = this.darts) {
     const [A, B, C] = tones(this.blank, rgb), { lo, hi } = this.blank, T = this.T + 6;
-    for (const d of this.darts) {
-      const px = d.core; if (!px?.length) return false;
+    return darts.map((d) => {
+      const px = d.core; if (!px?.length) return 0;
       let ok = 0;
       for (const p of px) { const o = p * 3, r = rgb[o], g = rgb[o + 1], b = rgb[o + 2]; if (r < A[hi[o]] + T && r > A[lo[o]] - T && g < B[hi[o + 1]] + T && g > B[lo[o + 1]] - T && b < C[hi[o + 2]] + T && b > C[lo[o + 2]] - T) ok++; }
-      if (ok < px.length * 0.78) return false;
-    }
-    return true;
+      return ok / px.length;
+    });
   }
 
   look(avg, now, ev) {
-    const T = this.T, dR = difference(this.ref, avg), nR = changed(dR, T), raw = changed(dR.raw, T);
+    const T = this.T; let dR = difference(this.ref, avg), nR = changed(dR, T); const raw = changed(dR.raw, T);
     this.last = avg;
     if (nR < 40) {
-      this.odd = 0;
+      if (this.mode === 'ready' && this.bounced()) ev.push({ type: 'bounce', picture: avg });
+      this.odd = 0; this.ep = null;
       // new holes, a crooked wire, slow changes of the light: move the stored picture along
       if (!this.dirty || this.settle) {
         const r = this.ref.rgb, k = this.settle ? 0.8 : 0.2, m = new Uint8ClampedArray(r.length); for (let i = 0; i < m.length; i++) m[i] = r[i] * (1 - k) + avg[i] * k;
@@ -720,10 +792,29 @@ export class Tracker {
     }
     if (this.darts.length) {
       const dB = difference(this.blank, avg), nB = changed(dB, T), small = Math.min(...this.darts.map((d) => d.n));
-      if (nB < Math.max(60, small * 0.25)) { this.setBlank(avg); ev.push({ type: 'takeout' }); return; }
+      if (nB < Math.max(60, small * 0.25)) {
+        ev.push(this.darts.length === 1 && this.ep && !this.hand ? { type: 'fell', id: this.darts[0].id } : { type: 'takeout' });
+        this.setBlank(avg); this.ep = null; return;
+      }
+      // a dart fell out while nobody was at the board: the others stay in
+      let off = [];
+      if (this.ep && !this.hand) {
+        const q = this.free(avg), i = q.indexOf(Math.max(...q)); off = this.darts.filter((_, k) => q[k] >= 0.78);
+        if (!off.length && q[i] > 0.5 && q.every((v, k) => k === i || v < q[i] - 0.3)) off = [this.darts[i]]; // another dart or its shadow covers a part of its place
+      }
+      if (off.length && off.length < this.darts.length) {
+        for (const d of off) ev.push({ type: 'fell', id: d.id });
+        this.darts = this.darts.filter((d) => !off.includes(d));
+        const m = new Uint8ClampedArray(this.ref.rgb);
+        for (let i = 0; i < dR.length; i++) if (dR.raw[i] >= T * 0.5 && dB[i] < T * 0.8) { for (let k = i * 3; k < i * 3 + 3; k++) m[k] = avg[k]; this.taken[i] = 0; }
+        this.ref = makeRef(m); dR = difference(this.ref, avg); nR = changed(dR, T);
+        // what is left is the edge of its shadow, unless another dart really came (that one knocked it out)
+        let more = 0; for (let i = 0; i < dR.length; i++) if (inBoard[i] && dR[i] >= T && dB[i] >= T) more++;
+        if (more < Math.max(60, small * 0.5)) { this.ref = makeRef(avg); this.dirty = false; this.odd = 0; this.ep = null; return; }
+      }
       // changed pixels that look like the empty board again: a dart was removed or fell out
       let back = 0; for (let i = 0; i < dR.length; i++) if (inBoard[i] && dR[i] >= T && dB[i] < T * 0.8) back++;
-      if (back > nR * 0.6) { this.ref = makeRef(avg); this.dirty = false; this.odd = 0; return; }
+      if (back > nR * 0.6) { this.ep = null; this.ref = makeRef(avg); this.dirty = false; this.odd = 0; return; }
     }
     const found = nR < NBOARD * 0.13 ? findDarts(dR, { T, pose: this.pose, h0: this.h0, taken: this.taken, state: this.state }) : [];
     if (!found.length && this.odd && now - this.odd > 700 && nR < NBOARD * 0.04 && this.darts.length) { const g = guessFromFlight(dR, T, this.pose); if (g) found.push(g); }
@@ -733,15 +824,15 @@ export class Tracker {
         for (const p of d.px) this.taken[p] = 1;
         remember(this.state, d);
         const { px, cover, ...dart } = d;
-        this.darts.push({ ...dart, core: px.filter((p) => inBoard[p] && dR[p] >= T) }); ev.push({ type: 'dart', dart, picture: avg });
+        dart.id = ++this.ids; this.darts.push({ ...dart, core: px.filter((p) => inBoard[p] && dR[p] >= T) }); ev.push({ type: 'dart', dart, picture: avg });
       }
-      this.ref = makeRef(avg); this.dirty = false; this.odd = 0; this.settle = false; return;
+      this.ref = makeRef(avg); this.dirty = false; this.odd = 0; this.settle = false; this.ep = null; return;
     }
     // something else is there (hand, person, bumped camera): wait, and give up on it after a while
     if (!this.odd) this.odd = now;
     const t = now - this.odd;
     if (nR > NBOARD * 0.12) { if (t > 1500) { if (!this.warned) ev.push({ type: 'moved' }); this.warned = true; this.odd = now; } }
-    else if (t > 1500) { ev.push({ type: 'odd' }); this.ref = makeRef(avg); if (!this.darts.length) this.blank = this.ref; this.odd = 0; this.dirty = false; this.settle = false; }
+    else if (t > 1500) { ev.push({ type: 'odd' }); this.ref = makeRef(avg); if (!this.darts.length) this.blank = this.ref; this.odd = 0; this.dirty = false; this.settle = false; this.ep = null; }
   }
 
   /** The camera was measured again a little more exactly; what is on the board did not change. */
@@ -752,7 +843,7 @@ export class Tracker {
    * returns 'empty', 'same' (the darts are still in) or 'unknown' (something new is on the board).
    */
   rebase(rgb, pose) {
-    this.pose = pose; this.prev = null; this.sum = null; this.still = 0; this.warned = false; this.odd = 0;
+    this.pose = pose; this.prev = null; this.sum = null; this.ep = null; this.still = 0; this.warned = false; this.odd = 0;
     if (!this.blank) return 'empty';
     const T = this.T + 6, nB = changed(difference(this.blank, rgb), T);
     if (nB < 260) { const had = this.darts.length; this.setBlank(rgb); return had ? 'pulled' : 'empty'; }

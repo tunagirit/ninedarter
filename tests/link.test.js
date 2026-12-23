@@ -39,7 +39,8 @@ test('Hat: karşı cihazdan gelen bozuk veri kabul edilmez', () => {
   const p = new Pipe({ role: 's', send() {}, onMessage() { throw new Error('no'); } });
   for (const x of [null, 5, {}, { r: 'c', e: 1, q: [], a: [] }, { r: 's', e: 'x', q: [[1, {}]], a: [] }, { r: 'c', e: 'x', q: [null, 3, ['1', {}], [0.5, {}]], a: [null, 0] }]) p.receive(x);
   assert.equal(unpackDart({ x: 'a', y: 1 }), null); assert.equal(unpackDart({ x: 1e9, y: 1 }), null); assert.equal(unpackDart(null), null);
-  const d = unpackDart(packDart({ x: 0, y: 103, k: 0.5, dir: { x: 0, y: 1 }, sure: true, seg: { n: 1, m: 1 } }));
+  const d = unpackDart(packDart({ x: 0, y: 103, k: 0.5, dir: { x: 0, y: 1 }, sure: true, id: 4, seg: { n: 1, m: 1 } }));
+  assert.equal(d.id, 4, 'düşen ok bu numarayla bulunur');
   assert.deepEqual([d.seg.n, d.seg.m, d.sure], [20, 3, true]);
   assert.equal(cleanState({ st: '<b>' }), null); assert.equal(cleanState({ st: 'error', er: 'x' }).error, null);
   assert.equal(cleanPic('https://evil.example/a.jpg'), null); assert.equal(cleanPic('data:image/svg+xml;base64,AAAA'), null); assert.ok(cleanPic('data:image/jpeg;base64,AAAA'));

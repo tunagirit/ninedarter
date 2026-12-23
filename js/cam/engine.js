@@ -117,7 +117,7 @@ export const setLearned = (v) => { if (R) return R.learned(); if (tracker) track
 function loop() {
   const t0 = performance.now();
   try { tick(); } catch (e) { console.warn('camera', e); }
-  if (S.live) timer = setTimeout(loop, Math.max(25, 100 - (performance.now() - t0)));
+  if (S.live) timer = setTimeout(loop, Math.max(25, (tracker?.moving ? 50 : 100) - (performance.now() - t0)));
 }
 function tick() {
   if (!tracker || !video?.videoWidth || document.hidden || S.status === 'error') return;
@@ -133,7 +133,9 @@ function tick() {
   for (const e of evs) {
     if (e.type === 'ready') set({ status: 'throw' });
     else if (e.type === 'dart') { if (!waiting) emit(e); }
-    else if (e.type === 'takeout') { waiting = false; check = true; set({ status: 'throw' }); emit(e); }
+    else if (e.type === 'bounce') { if (!waiting) emit(e); }
+    else if (e.type === 'fell' && !waiting) emit(e);
+    else if (e.type === 'takeout' || (e.type === 'fell' && !tracker.darts.length)) { waiting = false; check = true; set({ status: 'throw' }); emit({ type: 'takeout' }); }
     else if (e.type === 'odd') check = true;
     else if (e.type === 'moved') { set({ status: 'moved' }); lost = null; retryAt = 0; oddSince = performance.now(); return; }
   }

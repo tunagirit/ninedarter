@@ -18,6 +18,7 @@ function albedo(x, y) {
 
 /** Dart { x, y, tilt: [tx, ty], len, point, barrel, shaft, flight } -> pieces in space (l = distance from the board). */
 function pieces(d) {
+  if (d.geo) return real(d);
   const k = (d.len || 150) / 150, p = (l) => [d.x + d.tilt[0] * l * k, d.y + d.tilt[1] * l * k, l * k], out = [
     { a: p(-1), b: p(22), ra: 0.9, rb: 1.1, c: d.point || [150, 150, 155] },
     { a: p(22), b: p(28), ra: 1.6, rb: 3.2, c: d.barrel }, { a: p(28), b: p(70), ra: 3.3, rb: 3.3, c: d.barrel, knurl: true },
@@ -25,6 +26,13 @@ function pieces(d) {
   ];
   // the flight: two crossed vanes, turned by d.turn
   for (let v = 0; v < 2; v++) { const t = (d.turn || 0) + (v * Math.PI) / 2; out.push({ vane: [Math.cos(t), Math.sin(t)], p, c: d.flight.map((q) => q * (v ? 0.75 : 1)) }); }
+  return out;
+}
+/** v1.2.4: a dart with its own measures. geo { point (metal outside the board), nose, barrel, shaft, r } in mm */
+function real(d) {
+  const { point, nose, barrel, shaft, r } = d.geo, p = (l) => [d.x + d.tilt[0] * l, d.y + d.tilt[1] * l, l], b0 = point + nose, b1 = b0 + barrel, s1 = b1 + shaft, f = (l) => p(s1 - 4 + ((l - 104) * 40) / 43);
+  const out = [{ a: p(-1), b: p(point), ra: 1, rb: 1.15, c: d.point || [150, 150, 155] }, { a: p(point), b: p(b0), ra: 1.7, rb: r * 0.95, c: d.barrel }, { a: p(b0), b: p(b1), ra: r, rb: r, c: d.barrel, knurl: true }, { a: p(b1), b: p(s1), ra: 2.4, rb: 2.4, c: d.shaft }];
+  for (let v = 0; v < 2; v++) { const t = (d.turn || 0) + (v * Math.PI) / 2; out.push({ vane: [Math.cos(t), Math.sin(t)], p: f, c: d.flight.map((q) => q * (v ? 0.75 : 1)) }); }
   return out;
 }
 /** Outline seen from a point (camera or lamp) as filled shapes on the board plane. */
@@ -80,6 +88,25 @@ export function scene(seed, kind, cam) {
   const group = [G(r) * 25, 100 + G(r) * 25];
   const darts = [0, 1, 2].map(() => { const wide = r() < 0.6; return { x: wide ? (r() - 0.5) * 230 : group[0] + G(r) * 14, y: wide ? (r() - 0.5) * 230 : group[1] + G(r) * 14, tilt: [G(r) * 0.08, 0.1 + G(r) * 0.08], turn: r() * 1.57, len, barrel, shaft, flight }; });
   return { cam, darts, lamps, amb: kind === 'soft' ? 0.5 : 0.12 + r() * 0.25, contrast: r(), soft: r() < 0.5 ? 0 : 1, seed };
+}
+
+/** The same throw with darts of another make: every player's darts differ, and every dart goes in differently deep. */
+export function varied(sc) {
+  const r = rng(sc.seed * 977 + 5), long = 24 + r() * 14, geo = { nose: 2 + r() * 8, barrel: 36 + r() * 16, shaft: 26 + r() * 22, r: 2.9 + r() * 0.9 }, point = [[150, 150, 155], [62, 57, 50], [105, 98, 84]][(r() * 3) | 0];
+  return { ...sc, darts: sc.darts.map((d) => ({ ...d, point, geo: { ...geo, point: Math.max(8, long - 5 - r() * 10) } })) };
+}
+
+/**
+ * A dart that does not hold: pictures of it every `step` s while it falls off the board (the first one `start` s after the hit).
+ * darts: what is stuck in the board all the time.
+ */
+export function falling(sc, d, darts, start = 0.03, step = 0.05) {
+  const out = [];
+  for (let t = start; t < 0.5; t += step) {
+    const y = d.y - 4900 * t * t; if (y < -330) break;
+    out.push(top({ ...sc, darts: [...darts, { ...d, y, x: d.x + 90 * t, tilt: [d.tilt[0] + t, d.tilt[1] - 2.2 * t] }], seed: 50 + out.length }));
+  }
+  return out;
 }
 
 /** The same scene as the phone sees it: the straightened picture laid back into the camera frame. H: board (mm) -> pixels */

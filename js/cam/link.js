@@ -42,11 +42,11 @@ export class Pipe {
 // ---------- what goes over the line ----------
 const num = (v, a, b) => (typeof v === 'number' && v >= a && v <= b ? v : null);
 const r2 = (v) => Math.round(v * 100) / 100;
-export const packDart = (d) => ({ x: r2(d.x), y: r2(d.y), k: r2(d.k || 0), dx: r2(d.dir?.x || 0), dy: r2(d.dir?.y || 0), g: !!d.guess, s: !!d.sure });
+export const packDart = (d) => ({ x: r2(d.x), y: r2(d.y), k: r2(d.k || 0), dx: r2(d.dir?.x || 0), dy: r2(d.dir?.y || 0), g: !!d.guess, s: !!d.sure, i: d.id || 0 });
 /** The other device is not trusted: the bed is worked out again from the point, anything odd is dropped. */
 export function unpackDart(p) {
   const x = num(p?.x, -400, 400), y = num(p?.y, -400, 400); if (x == null || y == null) return null;
-  return { x, y, k: num(p.k, 0, 20) ?? 0, dir: { x: num(p.dx, -1.01, 1.01) ?? 0, y: num(p.dy, -1.01, 1.01) ?? 0 }, guess: !!p.g, sure: !!p.s, seg: segmentAt(x, y), alts: judge(x, y).alts };
+  return { x, y, k: num(p.k, 0, 20) ?? 0, dir: { x: num(p.dx, -1.01, 1.01) ?? 0, y: num(p.dy, -1.01, 1.01) ?? 0 }, guess: !!p.g, sure: !!p.s, id: num(p.i, 0, 1e9) ?? 0, seg: segmentAt(x, y), alts: judge(x, y).alts };
 }
 const STATUS = new Set(['setup', 'init', 'throw', 'takeout', 'moved', 'error', 'away']), ERR = new Set(['cam.errDenied', 'cam.errNone', 'cam.errBusy', 'cam.errOther', 'cam.errNoApi']);
 export function cleanState(b) {

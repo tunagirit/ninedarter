@@ -5,7 +5,7 @@ import { getState, update } from '../store.js';
 import { sb } from '../cloud.js';
 
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-const PRIOR_N = 12, KEEP = 60, APP = '1.2.3';
+const PRIOR_N = 12, KEEP = 60, APP = '1.2.4';
 
 /** Length (mm) of the metal point the camera does not see: shared starting value + what was learned on this device. */
 export function learnedH0(s = getState().settings) {
@@ -27,7 +27,7 @@ export async function learn(darts, pose, toJpeg, may = true) {
   const share = may && getState().settings.camShare === true, rows = [];
   for (const d of darts) {
     if (!d.det && !d.tip) continue;
-    const h = d.fixed ? (d.tip ? residual(d.det, d.h0, d.tip) : null) : residual(d.det, d.h0, d.det);
+    const h = d.det?.moved ? null : d.fixed ? (d.tip ? residual(d.det, d.h0, d.tip) : null) : residual(d.det, d.h0, d.det);
     if (h != null) update((s) => { s.settings.camLearn2 = [...(s.settings.camLearn2 || []), Math.round(clamp(h, 20) * 10) / 10].slice(-KEEP); });
     if (!share) continue;
     const r1 = (v) => Math.round(v * 10) / 10;
