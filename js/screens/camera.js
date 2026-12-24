@@ -315,30 +315,30 @@ const HOLD = 4000; // after the last dart: time to correct it before the visit i
 export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf }) {
   const c = cam.useCam();
   const [darts, setDarts] = useState([]);
-  const [fixing, setFixing] = useState(false);
+  const [fixing, setFixing] = useState(false), [held, setHeld] = useState(false), [pulled, setPulled] = useState(false); // held: the player stopped the countdown; pulled: the darts were taken out meanwhile
   const ref = useRef([]), props = useRef(null), chain = useRef(Promise.resolve()), live = useRef(null);
   const put = (d) => { ref.current = d; setDarts(d); };
   const strip = (d) => ({ n: d.n, m: d.m, ...(d.bed ? { bed: true } : {}) });
-  props.current = { skip, bull, done, submit, ask };
-  const over = darts.length > 0 && done(darts.map(strip));
+  props.current = { skip, bull, done, submit, ask, busy: held || fixing, pulled };
+  const over = darts.length > 0 && done(darts.map(strip)), closing = over || pulled;
 
-  useEffect(() => { put([]); }, [a.actions.length]);
+  useEffect(() => { put([]); setHeld(false); setPulled(false); }, [a.actions.length]);
   useEffect(() => { cam.pauseCam(!!skip); }, [skip, c.live]);
 
   const enter = (list) => {
     const p = props.current; if (p.skip) return;
     learn(list, cam.calibration()?.pose, cam.toJpeg, cam.remote()?.share !== false).then(cam.setLearned).catch(() => {});
-    put([]);
+    put([]); setHeld(false); setPulled(false);
     p.submit(list.map(strip));
   };
   const commit = () => { // button or timer: missing darts count as misses
     const l = ref.current; if (props.current.skip || props.current.bull) return;
     enter(done(l.map(strip)) ? l : [...l, ...Array.from({ length: 3 - l.length }, () => ({ ...MISS }))]);
-    cam.visitDone();
+    if (!props.current.pulled) cam.visitDone(); // the board is empty already
   };
   const add = async (d) => {
     const p = props.current;
-    if (p.skip) return;
+    if (p.skip || p.pulled) return; // this visit has to be confirmed first
     if (p.bull) { haptic(15); p.bull(d.n === 25 ? (d.m === 2 ? 50 : 25) : 0); return cam.visitDone(); }
     if (ref.current.length >= 3 || (ref.current.length && p.done(ref.current.map(strip)))) return;
     haptic(20);
@@ -358,16 +358,20 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
       if (e.type === 'dart') queue(() => add({ n: e.dart.seg.n, m: e.dart.seg.m, det: e.dart, picture: e.picture, h0: e.h0 ?? learnedH0(), sure: e.dart.sure }));
       if (e.type === 'bounce') queue(() => { if (!props.current.bull) return add({ ...MISS, det: null, picture: e.picture, h0: learnedH0(), sure: false, why: 'bounce' }); });
       if (e.type === 'fell') queue(() => { if (!props.current.bull) drop(e.id); });
-      if (e.type === 'takeout') queue(() => { if (ref.current.length && !props.current.skip && !props.current.bull) enter(props.current.done(ref.current.map(strip)) ? ref.current : [...ref.current, ...Array.from({ length: 3 - ref.current.length }, () => ({ ...MISS }))]); });
+      if (e.type === 'takeout') queue(() => {
+        if (!ref.current.length || props.current.skip || props.current.bull) return;
+        if (props.current.busy) return setPulled(true); // the player is correcting: nothing is entered behind their back
+        enter(props.current.done(ref.current.map(strip)) ? ref.current : [...ref.current, ...Array.from({ length: 3 - ref.current.length }, () => ({ ...MISS }))]);
+      });
     });
   }, [c.live]);
 
   // after the last dart: enter the visit by itself, unless the player is correcting something
   useEffect(() => {
-    if (!c.live || !over || fixing) return;
+    if (!c.live || !closing || fixing || held) return;
     const id = setTimeout(commit, HOLD);
     return () => clearTimeout(id);
-  }, [c.live, over, fixing, darts]);
+  }, [c.live, closing, fixing, held, darts]);
 
   // small live picture of the straightened board
   useEffect(() => {
@@ -399,10 +403,10 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
     put(l.slice(0, cut));
   };
 
-  const status = skip ? 'cam.sWait' : c.status === 'throw' && over ? 'cam.sDone' : { init: 'cam.sInit', throw: 'cam.sThrow', takeout: 'cam.sTakeout', moved: 'cam.sMoved', error: c.error || 'cam.errOther', setup: 'cam.sSetup', lost: 'cam.sLost', away: 'cam.sAway' }[c.status] || 'cam.sInit';
-  const icon = { init: 'hourglass_top', throw: over ? 'done_all' : 'sports_score', takeout: 'back_hand', moved: 'warning', error: 'error', setup: 'center_focus_strong', lost: 'wifi_off', away: 'phone_locked' }[c.status] || 'photo_camera';
+  const status = skip ? 'cam.sWait' : held ? 'cam.sHeld' : pulled ? 'cam.sDone' : c.status === 'throw' && over ? 'cam.sDone' : { init: 'cam.sInit', throw: 'cam.sThrow', takeout: 'cam.sTakeout', moved: 'cam.sMoved', error: c.error || 'cam.errOther', setup: 'cam.sSetup', lost: 'cam.sLost', away: 'cam.sAway' }[c.status] || 'cam.sInit';
+  const icon = held && !skip ? 'pause_circle' : { init: 'hourglass_top', throw: over ? 'done_all' : 'sports_score', takeout: 'back_hand', moved: 'warning', error: 'error', setup: 'center_focus_strong', lost: 'wifi_off', away: 'phone_locked' }[c.status] || 'photo_camera';
   const panel = c.live && html`<div class="cam-panel">
-    <div class=${'cam-status ' + c.status + (over ? ' over' : '')} role="status"><${Icon} n=${icon} /><span class="grow title-s">${t(status)}</span>
+    <div class=${'cam-status ' + c.status + (closing && !held ? ' over' : '') + (held ? ' held' : '')} role="status"><${Icon} n=${icon} /><span class="grow title-s">${t(status)}</span>
       ${(c.status === 'takeout' || c.status === 'moved') && html`<${Btn} kind="filled" size="xs" onClick=${() => cam.rezero()}>${t('cam.empty')}<//>`}
       ${(c.status === 'moved' || c.status === 'error') && html`<${IconBtn} icon="center_focus_strong" title=${t('cam.recal')} onClick=${openCamera} />`}</div>
     <div class="cam-main">
@@ -411,9 +415,10 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
         ${d ? html`<b>${label(d)}</b><small>${d.why ? t('cam.' + d.why) : d.sure ? t('cam.tapFix') : t('cam.unsure')}</small>` : html`<${Icon} n="arrow_upward" />`}</button>`; })}</div>
     </div>
     ${!bull && html`<div class="cam-actions">
-      <button class="key alt" disabled=${skip || over || darts.length > 2} onClick=${() => fix(-1)}><${Icon} n="add_location_alt" /> ${t('cam.addDart')}</button>
-      <button class="key alt" disabled=${skip || over || darts.length > 2} onClick=${() => queue(() => add({ ...MISS, det: null, sure: true }))}>${t('game.miss')}</button>
-      <button key=${over && !fixing ? 'go' + darts.length : 'ok'} class=${'key ok' + (over && !fixing ? ' count' : '')} disabled=${skip} onClick=${commit}><${Icon} n="check" /> ${t(darts.length ? 'cam.next' : 'cam.noScore')}</button></div>`}
+      ${!closing && html`<button class="key alt" disabled=${skip || darts.length > 2} onClick=${() => fix(-1)}><${Icon} n="add_location_alt" /> ${t('cam.addDart')}</button>
+      <button class="key alt" disabled=${skip || darts.length > 2} onClick=${() => queue(() => add({ ...MISS, det: null, sure: true }))}>${t('game.miss')}</button>`}
+      <button class=${'key alt hold' + (closing ? ' wide' : '') + (held ? ' on' : '')} disabled=${skip || !darts.length} aria-pressed=${held} aria-label=${t(held ? 'cam.resume' : 'cam.hold')} onClick=${() => { haptic(10); setHeld(!held); }}><${Icon} n=${held ? 'play_arrow' : 'pause'} fill />${closing && html` ${t(held ? 'cam.resume' : 'cam.hold')}`}</button>
+      <button key=${closing && !fixing && !held ? 'go' + darts.length : 'ok'} class=${'key ok' + (closing && !fixing && !held ? ' count' : '')} disabled=${skip} onClick=${commit}><${Icon} n="check" /> ${t(darts.length ? 'cam.next' : 'cam.noScore')}</button></div>`}
     <div class="cam-foot"><button class="btn text xs" onClick=${openCamera}><${Icon} n="tune" size=${18} /> ${t('cam.recal')}</button><button class="btn text xs" onClick=${() => { closeCamera(); snack(t('cam.off')); }}><${Icon} n="dialpad" size=${18} /> ${t('cam.byHand')}</button></div>
   </div>`;
   return { on: c.live, darts, panel };

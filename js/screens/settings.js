@@ -92,7 +92,7 @@ export function Settings() {
     <div class="list">
       <${Row} icon="phonelink" title=${t('link.useThis')} sub=${t('link.useThisSub')}><${Btn} kind="filled" size="xs" onClick=${() => go('#/camera')}>${t('link.open')}<//><//>
       <${Row} icon="volunteer_activism" title=${t('cam.share')} sub=${t('cam.shareSub')}><${Switch} checked=${s.camShare === true} onChange=${(v) => { set('camShare', v); if (!v) clearQueue(); }} label=${t('cam.share')} /><//>
-      <${Row} icon="model_training" title=${t('cam.learned')} sub=${t('cam.learnedSub', { n: (s.camLearn2 || []).length })}><${Btn} kind="tonal" size="xs" disabled=${!(s.camLearn2 || []).length} onClick=${() => { set('camLearn2', []); snack(t('cam.learnReset')); }}>${t('settings.reset')}<//><//>
+      <${Row} icon="model_training" title=${t('cam.learned')} sub=${t('cam.learnedSub', { n: (s.camLearn3 || []).length })}><${Btn} kind="tonal" size="xs" disabled=${!(s.camLearn3 || []).length} onClick=${() => { set('camLearn3', []); snack(t('cam.learnReset')); }}>${t('settings.reset')}<//><//>
       ${st.account && html`<${Row} icon="delete" title=${t('cam.delete')} sub=${t('cam.deleteSub')}><${Btn} kind="tonal" size="xs" onClick=${async () => { if (!(await confirmDialog({ title: t('cam.deleteQ'), text: t('cam.deleteSub'), ok: t('common.delete'), cancel: t('common.cancel'), danger: true, icon: 'delete' }))) return; try { await deleteSamples(); snack(t('cam.deleted')); } catch { snack(t('cam.deleteFail')); } }}>${t('common.delete')}<//><//>`}
     </div>
 
@@ -109,7 +109,7 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.2.4 · ${t('settings.about')}</span>
+      <span class="body-m muted">v1.2.5 · ${t('settings.about')}</span>
       <span class="by-renstek">by <img class="rs-mark" src="icons/renstek-mark.svg" alt="" width="20" height="20" /><b>renstek</b></span>
       <div class="row wrap" style="justify-content:center;gap:6px">
         <a class="btn tonal s" href="https://instagram.com/renstekk" target="_blank" rel="noopener"><${Icon} n="photo_camera" />@renstekk</a>

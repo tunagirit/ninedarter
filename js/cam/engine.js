@@ -2,6 +2,7 @@
 import { useState, useEffect } from '../../vendor/preact-htm.js';
 import { getState, update } from '../store.js';
 import { Tracker, buildMap, cameraPose, fromCorners, snapCorners, scoreCorners, findBoard, validCorners, warp, project, EXT, SIZE } from './vision.js';
+import { findBend } from './bend.js';
 import { learnedH0 } from './samples.js';
 
 export const camSupported = () => !!navigator.mediaDevices?.getUserMedia;
@@ -85,15 +86,15 @@ export function grab() {
 }
 
 // ---------- scoring ----------
-function calibrate(pts, w, h, score, deviceId) {
-  const H = fromCorners(pts), map = buildMap(H), b = map.box;
+function calibrate(pts, w, h, score, deviceId, img) {
+  const H = fromCorners(pts), bend = img ? findBend(warp(img, buildMap(H))) : null, map = buildMap(H, bend), b = map.box;
   const box = { x: Math.max(0, b.x), y: Math.max(0, b.y) };
   box.w = Math.max(2, Math.min(w, b.x1) - box.x); box.h = Math.max(2, Math.min(h, b.y1) - box.y);
   cal = { pts, w, h, score, deviceId, H, map, box, pose: cameraPose(H, w, h) };
 }
 export function startScoring(pts, w, h, deviceId) {
   const img = grab();
-  calibrate(pts, w, h, img ? scoreCorners(img, pts) : 0, deviceId);
+  calibrate(pts, w, h, img ? scoreCorners(img, pts) : 0, deviceId, img);
   tracker = new Tracker({ pose: cal.pose, h0: learnedH0() });
   waiting = false; paused = false; view = null; check = false; lost = null; oddSince = 0;
   update((s) => { s.settings.camCal = { pts, w, h }; });
@@ -154,7 +155,7 @@ function drift() {
   if (cal.score < 0.6) return; // unusual board colours: the automatic fit cannot be trusted
   const img = grab(); if (!img) return;
   const r = snapCorners(img, cal.pts, [3, 1.5, 0.6, 0.3]), mm = shift(cal.pts, r.pts);
-  if (mm > 0.8 && mm < 25 && r.score > cal.score * 0.85) { calibrate(r.pts, cal.w, cal.h, cal.score, cal.deviceId); view = straight(); tracker.follow(view, cal.pose); }
+  if (mm > 0.8 && mm < 25 && r.score > cal.score * 0.85) { calibrate(r.pts, cal.w, cal.h, cal.score, cal.deviceId, img); view = straight(); tracker.follow(view, cal.pose); }
 }
 /**
  * The camera was bumped, turned or knocked over: look for the board again until the picture is steady, then go on by itself.
@@ -170,7 +171,7 @@ function retry() {
   if (!r || r.score < Math.min(0.5, cal.score * 0.7)) { lost = null; return; }
   const steady = lost && shift(lost, r.pts) < 1.2; lost = r.pts;
   if (!steady) return;
-  calibrate(r.pts, img.width, img.height, r.score, cal.deviceId); view = straight(); resume(tracker.rebase(view, cal.pose));
+  calibrate(r.pts, img.width, img.height, r.score, cal.deviceId, img); view = straight(); resume(tracker.rebase(view, cal.pose));
 }
 function resume(what) {
   if (what === 'unknown') {

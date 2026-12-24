@@ -3,6 +3,8 @@
 // Coordinates: "board" = millimetres from the bull, x to the right, y up. "image" = pixels of the camera frame.
 // "canonical" = the board seen straight from the front, SIZE x SIZE pixels, 1 px = 1 mm.
 import { BOARD_ORDER, R, segmentAt, rng } from '../darts.js';
+import { bendAt } from './bend.js';
+import { strips, findTip } from './tip.js';
 
 export const EXT = 260;            // the canonical picture covers -260..260 mm: flights stick out over the edge
 export const SIZE = EXT * 2;
@@ -309,12 +311,12 @@ export function rotateCorners(pts, n) {
 }
 
 // ---------- straightened picture ----------
-/** Lookup table canonical pixel -> camera pixel. */
-export function buildMap(H) {
+/** Lookup table canonical pixel -> camera pixel. bend: what four corners cannot describe (bend.js). */
+export function buildMap(H, bend = null) {
   const mx = new Float32Array(SIZE * SIZE), my = new Float32Array(SIZE * SIZE);
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
-    const p = project(H, i + 0.5 - EXT, EXT - j - 0.5), o = j * SIZE + i;
+    const X = i + 0.5 - EXT, Y = EXT - j - 0.5, b = bend ? bendAt(bend, X, Y) : null, p = b ? project(H, X + b[0], Y + b[1]) : project(H, X, Y), o = j * SIZE + i;
     mx[o] = p.x; my[o] = p.y;
     if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
   }
@@ -506,8 +508,8 @@ export function findDarts(diff, { T = 26, pose = null, h0 = 0, taken = null, sta
   return found;
 }
 
-/** The model is right to a few millimetres; now the exact line through point and barrel, and the exact end of the point. */
-function exact(diff, w, m, dx, dy, len, T, fx, fy, h, state) {
+/** The model is right to a few millimetres; now the exact line through point and barrel, and the exact place of the tip on it. */
+function exact(diff, w, m, dx, dy, len, fx, fy, h) {
   let ox = m.x, oy = m.y; const sx = m.tx + m.sx, sy = m.ty + m.sy, lit = m.sx || m.sy, sl = Math.hypot(sx, sy) || 1;
   const val = (x, y, maybe = 0.3) => { const u = (x + EXT) | 0, v = (EXT - y) | 0; if (u < 0 || v < 0 || u >= SIZE || v >= SIZE) return 0; const p = v * SIZE + u, k = diff.kind[p]; if (k === 3) return 0;
     // what may be shadow counts less on the shadow's side
@@ -523,66 +525,9 @@ function exact(diff, w, m, dx, dy, len, T, fx, fy, h, state) {
     const slope = Math.max(-0.1, Math.min(0.1, (n * d - a * b) / q)), ic = Math.max(-3, Math.min(3, (b - slope * a) / n));
     ox -= dy * ic; oy += dx * ic; const nx = dx - dy * slope, ny = dy + dx * slope, l = Math.hypot(nx, ny); dx = nx / l; dy = ny / l;
   }
-  const sure = (x, y) => { const u = (x + EXT) | 0, v = (EXT - y) | 0; return u >= 0 && v >= 0 && u < SIZE && v < SIZE && diff.kind[v * SIZE + u] === 1 ? w.C[v * SIZE + u] : 0; };
-  const at = (s) => { const g = s < -3 ? sure : (x, y) => val(x, y, s > 0 ? 0.6 : 0.2); return Math.max(g(ox + dx * s, oy + dy * s), g(ox + dx * s - dy, oy + dy * s + dx) * 0.9, g(ox + dx * s + dy, oy + dy * s - dx) * 0.9); };
-  // The first trace of the dart is the tip. Only when it starts thick (barrel) and the model says the dart goes on, the
-  // metal point does not show against this bed: then go on by the length of this player's points.
-  const grow = Math.max(0.12, Math.hypot(m.tx + (m.x - fx) / h, m.ty + (m.y - fy) / h)), wide = (s) => { let v = 0; for (let t = -6; t <= 6; t++) v += val(ox + dx * s - dy * t, oy + dy * s + dx * t, 0.6); return v; };
-  let end = 0, seen = false, point = null, tip = null, gap = 0;
-  for (let s = Math.min(34, len * 0.45); s > -16; s -= 0.5) { if (at(s) > 0.3) { tip = s; gap = 0; } else if (tip != null && (gap += 0.5) > 5) break; }
-  if (tip != null) {
-    const ws = []; for (let s = tip + 26 * grow; s < tip + 58 * grow; s++) ws.push(wide(s)); ws.sort((p, q) => p - q);
-    const B = ws.length ? ws[(ws.length * 0.6) | 0] : 0; let v = 0; for (let s = tip + 1.5; s < tip + 6; s++) v += wide(s) / 5;
-    if (tip < 6 || (B > 2.5 && v < B * 0.72)) { end = tip; seen = true; point = B > 2.5 && v < B * 0.72 ? 1 : null; }
-    else { const q = tip - (state.point || 20) * grow; end = Math.max(-6, Math.min(6, q)) * 0.5; }
-  }
-  end += 1.7;
-  const nd = needle(diff, w, m, { ox, oy, dx, dy, len, fx, fy, h, val, end: end - 1.7 }, state);
-  if (nd) return { x: ox + dx * nd.tip, y: oy + dy * nd.tip, dx, dy, seen: nd.seen ?? seen, point, moved: nd.seen !== undefined, needle: { n: nd.n }, clear: nd.clear };
-  return { x: ox + dx * end, y: oy + dy * end, dx, dy, seen, point };
-}
-
-/**
- * v1.2.4: the thick barrel is the part of a dart that is always seen well, but it is not where the dart is stuck. So: find
- * the front edge of the barrel, then follow the thin metal point from there down to the board. How long that is differs
- * from player to player, so it is measured on the darts whose point shows clearly (remember()) and used for the others.
- */
-export const NEEDLE = 20;                                            // mm from the barrel to the board when nothing is known yet
-const usual = (state) => { const v = state.visit?.length ? state.visit : state.needles || []; if (!v.length) return NEEDLE; const q = [...v].sort((x, y) => x - y), n = Math.min(3, q.length); return (NEEDLE + q[q.length >> 1] * n) / (1 + n); };
-function needle(diff, w, m, { ox, oy, dx, dy, len, val, end }, state) {
-  const g = len / (DART * m.k); if (g < 0.3) return null;           // looks straight along the dart
-  const A = -46, n = Math.ceil(len * 0.8) - A, wd = new Float32Array(n), at = (s, t) => val(ox + dx * s - dy * t, oy + dy * s + dx * t, 0.75);
-  for (let i = 0; i < n; i++) { let v = 0; for (let t = -6; t <= 6; t += 0.5) v += at(i + A, t) + at(i + A + 0.5, t); wd[i] = v / 4; }
-  const W = (s) => { const i = Math.round(s) - A; return i > 0 && i < n - 1 ? (wd[i - 1] + wd[i] * 2 + wd[i + 1]) / 4 : 0; };
-  // the front edge of the barrel: from inside a thick, even stretch down to where it gets thin (its far end may not show)
-  let best = null;
-  for (let c = 16 * g; c <= 50 * g; c += 2) {
-    const near = []; for (let s = c - 7 * g; s <= c + 7 * g; s++) near.push(W(s)); near.sort((p, q) => p - q); const B = near[near.length >> 1]; if (B < 3.4) continue;
-    let F = c; const thin = B * 0.62; while (F > -34 && !(W(F) < thin && W(F - 1) < thin * 1.05)) F--;
-    if (F <= -34 || c - F < 8 * g) continue;
-    const q = -Math.abs(F / g - NEEDLE) / 12 - Math.abs(B - 7.5) / 4 - (near[(near.length * 0.8) | 0] - near[(near.length * 0.2) | 0]) / B; if (!best || q > best.q) best = { F, B, q };
-  }
-  if (!best) return null;
-  let { F, B } = best; { const p = W(F), q = W(F + 1); if (q > p) F += Math.max(0, Math.min(1, (B * 0.62 - p) / (q - p))); }
-  // how well a thin line stands out in front of it, and on which bed
-  const lim = Math.min(46 * g, F - A - 14), e = [], p = [], bed = diff.bed;
-  for (let i = 0; i < lim + 6; i++) {
-    const s = F - 0.5 - i, c = Math.max(at(s, 0), at(s, 1), at(s, -1), at(s, 0.5), at(s, -0.5)), side = (at(s, 4) + at(s, 5) + at(s, 6)) / 3, other = (at(s, -4) + at(s, -5) + at(s, -6)) / 3;
-    e.push(Math.max(0, Math.min(1, c * 1.15 - Math.min(side, other) * 0.75 - Math.max(side, other) * 0.35)));
-    const u = Math.max(0, Math.min(SIZE - 1, (ox + dx * s + EXT) | 0)), v = Math.max(0, Math.min(SIZE - 1, (EXT - oy - dy * s) | 0)), o = (v * SIZE + u) * 3, hi = Math.max(bed[o], bed[o + 1], bed[o + 2]), lo = Math.min(bed[o], bed[o + 1], bed[o + 2]);
-    p.push(hi < 90 ? 0 : lo > 90 ? 2 : 1);
-  }
-  // the shadow of the point can lie on one line with it and looks just like it
-  let twin = 0; { const X = m.tx + m.sx, Y = m.ty + m.sy, l = Math.hypot(X, Y); if ((m.sx || m.sy) && l > 0.05 && (X * dx + Y * dy) / l < -0.93) twin = l / g; }
-  let run = 0, gap = 0, thin = 0;
-  for (let i = 0; i < lim; i++) { if (e[i] > 0.33) { run = i + 1; gap = 0; } else if (++gap > (run < 3 ? 5 : 3)) break; }
-  if (twin) for (let i = 2, wide = 0; i < lim; i++) { if (W(F - i) > B * 0.6) { if (++wide > 3) { thin = i - 3; break; } } else wide = 0; } // where the shadow of the barrel begins
-  const mu = usual(state) * g, old = F - end, LO = 8.5 * g, HI = 40 * g, sees = run >= LO && run <= HI && !twin;
-  const cut = (i) => { for (let j = Math.max(1, i - 2); j <= i + 2 && j < p.length; j++) if (p[j] !== p[j - 1]) return true; return false; };
-  const done = (N, seen, clear = false) => ({ tip: F - N + 1.2, front: F, n: N / g, seen, clear });
-  if (old < LO) { if (run > old + 2.5 && run <= HI) return done(run / (1 + twin * 0.3), !twin, sees); if (run < 5 * g) return done(mu, false); } // that was the front of the barrel
-  if ((state.needles || []).length > 1 && old < mu * 0.55 && Math.abs(run - old) < 4 && cut(run)) return done(mu, false); // the point goes on, on a bed of its own colour
-  return done(old - 0.5, undefined, sees && Math.abs(run - old) < 3 && !cut(run));
+  // where on this line the dart enters the board: tip.js
+  const g = len / (DART * m.k), X = lit ? sx : 0, Y = lit ? sy : 0, r = findTip(strips(diff, ox, oy, dx, dy), [g, len / 150, Math.hypot(m.x - fx, m.y - fy) / h, X * dx + Y * dy, -X * dy + Y * dx, lit ? 1 : 0]);
+  return { x: ox + dx * r.s, y: oy + dy * r.s, dx, dy, p: r.p };
 }
 
 function findOne(diff, w, T, pose, h0, taken, state) {
@@ -647,19 +592,18 @@ function findOne(diff, w, T, pose, h0, taken, state) {
   paintOver(best.tx, best.ty, fx, fy, h, px); for (const p of px) { cover.push(p); if (diff.raw[p] >= T && diff.kind[p] !== 3) strong++; }
   if (strong < 60) return null;
   if (best.sx || best.sy) paintOver(best.tx + best.sx, best.ty + best.sy, 0, 0, FAR, cover);
-  const e = exact(diff, w, best, dx, dy, len, T, fx, fy, h, state);
+  const e = exact(diff, w, best, dx, dy, len, fx, fy, h);
   best = { ...best, x: e.x, y: e.y }; dx = e.dx; dy = e.dy;
-  const kk = Math.hypot(best.x - fx, best.y - fy) / h, off = e.moved ? 0 : h0 * kk, x = best.x - dx * off, y = best.y - dy * off;
+  const kk = Math.hypot(best.x - fx, best.y - fy) / h, off = h0 * kk, x = best.x - dx * off, y = best.y - dy * off;
   let hidden = false;
   if (taken) { const X = Math.round(best.x + dx * 3 + EXT), Y = Math.round(EXT - best.y - dy * 3); for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) if (X + i >= 0 && Y + j >= 0 && X + i < SIZE && Y + j < SIZE && taken[(Y + j) * SIZE + X + i]) hidden = true; }
   const clear = !second || second.s < best.s * 0.9, j = judge(x, y, hidden);
-  return { x, y, k: kk, dir: { x: dx, y: dy }, len, n: strong, px, cover, support: best.s, body, light: best.sx || best.sy ? [best.sx, best.sy] : null, size: best.k, point: e.point, needle: e.needle || null, clearPoint: !!e.clear, hidden, ...j, sure: j.sure && clear && best.s > 24 && (e.seen || j.margin > 7) };
+  return { x, y, k: kk, dir: { x: dx, y: dy }, len, n: strong, px, cover, support: best.s, body, light: best.sx || best.sy ? [best.sx, best.sy] : null, size: best.k, p: e.p, hidden, ...j, sure: j.sure && clear && best.s > 24 && (e.p > 0.85 || (e.p > 0.5 && j.margin > 8)) };
 }
 /** Carry what one dart taught to the next: where the shadows fall and how long this player's darts are. */
 export function remember(state, d) {
   if (d.guess || d.support < 24) return;
   if (d.light) { const l = state.lights ||= [], near = l.find(([x, y]) => Math.hypot(x - d.light[0], y - d.light[1]) < 0.16); if (near) { near[0] += (d.light[0] - near[0]) * 0.3; near[1] += (d.light[1] - near[1]) * 0.3; } else { l.unshift([...d.light]); l.length = Math.min(l.length, 4); } }
-  if (d.clearPoint && d.needle) { (state.visit ||= []).push(d.needle.n); (state.needles ||= []).push(d.needle.n); if (state.needles.length > 12) state.needles.shift(); }
   if (!d.hidden) state.size = state.size ? state.size * 0.8 + d.size * 0.2 : 1 + (d.size - 1) * 0.5;
 }
 
@@ -737,9 +681,9 @@ export class Tracker {
     this.look(avg, now, ev);
     return ev;
   }
-  setBlank(avg) { this.state.visit = []; this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; this.gone = 0; this.settle = false; this.warned = false; }
+  setBlank(avg) { this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; this.gone = 0; this.settle = false; this.warned = false; }
   /** All darts are out: count again from the stored empty board. */
-  empty() { this.state.visit = []; this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.gone = 0; this.dirty = true; this.settle = true; }
+  empty() { this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.gone = 0; this.dirty = true; this.settle = true; }
 
   /**
    * v1.2.4: what moves in front of the board between two calm pictures. A hand or a person is big; a dart that hits a wire

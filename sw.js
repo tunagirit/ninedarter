@@ -1,11 +1,11 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for fonts.
-const VERSION = 'nd-v1.2.4';
+const VERSION = 'nd-v1.2.5';
 const FONTS = 'nd-fonts';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './icons/icon.svg', './icons/renstek-mark.svg',
   './vendor/preact-htm.js', './js/main.js', './js/store.js', './js/i18n.js', './js/ui.js', './js/voice.js', './js/darts.js', './js/bot.js', './js/match.js',
   './js/engines/x01.js', './js/engines/cricket.js', './js/engines/training.js',
-  './js/screens/home.js', './js/screens/setup.js', './js/screens/game.js', './js/screens/results.js', './js/screens/stats.js', './js/screens/players.js', './js/screens/settings.js', './js/screens/common.js', './js/screens/statstable.js', './js/screens/profile.js', './js/cloud.js', './js/config.js', './js/teams.js', './js/screens/social.js', './js/screens/starter.js', './js/screens/arena.js', './js/flags.js', './js/screens/camera.js', './js/cam/vision.js', './js/cam/engine.js', './js/cam/samples.js', './js/cam/link.js', './js/cam/remote.js', './js/screens/camlink.js', './vendor/supabase.js', './icons/icon-v3-192.png',
+  './js/screens/home.js', './js/screens/setup.js', './js/screens/game.js', './js/screens/results.js', './js/screens/stats.js', './js/screens/players.js', './js/screens/settings.js', './js/screens/common.js', './js/screens/statstable.js', './js/screens/profile.js', './js/cloud.js', './js/config.js', './js/teams.js', './js/screens/social.js', './js/screens/starter.js', './js/screens/arena.js', './js/flags.js', './js/screens/camera.js', './js/cam/vision.js', './js/cam/bend.js', './js/cam/tip.js', './js/cam/tipnet.js', './js/cam/engine.js', './js/cam/samples.js', './js/cam/link.js', './js/cam/remote.js', './js/screens/camlink.js', './vendor/supabase.js', './icons/icon-v3-192.png',
 ];
 
 self.addEventListener('install', (e) => {

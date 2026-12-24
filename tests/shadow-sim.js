@@ -63,12 +63,12 @@ const blur = (a, w, h, ch, r) => { // three quick box passes
 };
 let base = null;
 /** cam: [x, y, h]. lamps: [{ at: [x, y, h], s: strength, soft }], amb: light that reaches everywhere, contrast: phone picture look 0..1 */
-export function top({ cam, darts = [], lamps = [], amb = 0.25, contrast = 0.7, soft = 1, noise = 1.5, seed = 1, gain = 1, wb = [1, 1, 1], person = null }) {
+export function top({ cam, darts = [], lamps = [], amb = 0.25, contrast = 0.7, soft = 1, noise = 1.5, seed = 1, gain = 1, wb = [1, 1, 1], person = null, board = null }) {
   if (!base) { base = new Float32Array(N * N * 12); for (let j = 0; j < N * 2; j++) for (let i = 0; i < N * 2; i++) { const c = albedo((i + 0.5) / 2 - E, E - (j + 0.5) / 2); for (let k = 0; k < 3; k++) base[(j * N * 2 + i) * 3 + k] = lin(c[k]); } }
   const n2 = N * N * 4, light = new Float32Array(n2).fill(amb), total = amb + lamps.reduce((a, l) => a + l.s, 0), rand = rng(seed);
   for (const l of lamps) { let m = new Float32Array(n2).fill(1); shade(outline(darts, l.at), (p) => { m[p] = 0; }); if (person) for (let p = 0; p < n2; p++) { const x = ((p % (N * 2)) + 0.5) / 2 - E, y = E - ((p / (N * 2) | 0) + 0.5) / 2; if (Math.hypot(x - person.x, (y - person.y) * 0.6) < person.r) m[p] = 0; } m = blur(m, N * 2, N * 2, 1, (l.soft ?? 0.6) * 2); for (let p = 0; p < n2; p++) light[p] += l.s * m[p]; }
   const im = new Float32Array(n2 * 3);
-  for (let p = 0; p < n2; p++) { const x = (p % (N * 2)) / (N * 2) - 0.5, g = (light[p] / total) * (1 + 0.12 * x); for (let k = 0; k < 3; k++) im[p * 3 + k] = base[p * 3 + k] * g; }
+  for (let p = 0; p < n2; p++) { const x = (p % (N * 2)) / (N * 2) - 0.5, g = (light[p] / total) * (1 + 0.12 * x); for (let k = 0; k < 3; k++) im[p * 3 + k] = (board || base)[p * 3 + k] * g; }
   shade(outline(darts, cam), (p, s, q, t) => { const sh = (s.poly ? 0.8 : 0.45 + 0.75 * (1 - Math.abs(q * 0.9 + 0.3))) * (s.knurl && ((t * 14) | 0) % 2 ? 0.75 : 1); for (let k = 0; k < 3; k++) im[p * 3 + k] = lin(s.c[k]) * sh; });
   const small = new Float32Array(N * N * 3);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) { const o = (j * 2 * N * 2 + i * 2) * 3 + k; small[(j * N + i) * 3 + k] = (im[o] + im[o + 3] + im[o + N * 6] + im[o + N * 6 + 3]) / 4; }
@@ -94,6 +94,14 @@ export function scene(seed, kind, cam) {
 export function varied(sc) {
   const r = rng(sc.seed * 977 + 5), long = 24 + r() * 14, geo = { nose: 2 + r() * 8, barrel: 36 + r() * 16, shaft: 26 + r() * 22, r: 2.9 + r() * 0.9 }, point = [[150, 150, 155], [62, 57, 50], [105, 98, 84]][(r() * 3) | 0];
   return { ...sc, darts: sc.darts.map((d) => ({ ...d, point, geo: { ...geo, point: Math.max(8, long - 5 - r() * 10) } })) };
+}
+
+/** Everything mixed: any camera place, light, make of dart, colour of the point, blur and noise. For training and for tests with unseen throws. */
+export function anything(seed) {
+  const r = rng(seed * 6151 + 77), a = (r() - 0.5) * 6.283, away = 200 + r() * 950, cam = [Math.sin(a) * away, Math.cos(a) * away * (r() < 0.75 ? -1 : 1) * Math.sign(Math.cos(a)), 850 + r() * 1300];
+  const sc = varied(scene(seed + 5e5, ['one', 'line', 'two', 'soft', 'none'][seed % 5], cam)), v = 40 + r() * 150, tint = (r() - 0.4) * 30, point = [v + tint, v, v - tint * 0.8], long = 14 + r() * 24;
+  const geo = { nose: 1 + r() * 11, barrel: 32 + r() * 24, shaft: 18 + r() * 34, r: 2.7 + r() * 1.4 };
+  return { ...sc, cam, soft: r() * 2.2, noise: 0.6 + r() * 2.4, contrast: r() * 1.1, darts: sc.darts.map((d) => ({ ...d, point, tilt: [d.tilt[0] * 1.2, d.tilt[1] * 1.2], geo: { ...geo, point: Math.max(6, long - r() * 9) } })) };
 }
 
 /**
