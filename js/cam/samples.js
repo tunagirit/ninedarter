@@ -6,7 +6,9 @@ import { getState, update } from '../store.js';
 import { sb } from '../cloud.js';
 
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-const PRIOR_N = 12, KEEP = 60, APP = '1.2.5a';
+const PRIOR_N = 12, KEEP = 60, APP = '1.2.6';
+/** Pictures the server keeps per player (cam_files_ok in schema.sql). */
+export const MAX_PICTURES = 300;
 
 /** Length (mm) of the metal point the camera does not see: shared starting value + what was learned on this device. */
 export function learnedH0(s = getState().settings) {
@@ -22,9 +24,10 @@ export function residual(dart, h0, tip) {
 }
 
 /**
- * A finished visit. darts: [{ n, m, det (what the camera saw or null), tip (exact point tapped by the player or null), fixed, h0, picture }]
+ * A finished visit. darts: [{ n, m, det (what the camera saw or null), tip (exact point tapped by the player or null), fixed, h0, picture, before }]
+ * toPair (v1.2.6): given while training the board; then every dart is sent, together with the picture before it.
  */
-export async function learn(darts, pose, toJpeg, may = true) {
+export async function learn(darts, pose, toJpeg, may = true, toPair = null) {
   const share = may, rows = [];
   for (const d of darts) {
     if (!d.det && !d.tip) continue;
@@ -32,15 +35,15 @@ export async function learn(darts, pose, toJpeg, may = true) {
     if (h != null) update((s) => { s.settings.camLearn3 = [...(s.settings.camLearn3 || []), Math.round(clamp(h, 20) * 10) / 10].slice(-KEEP); });
     if (!share) continue;
     const r1 = (v) => Math.round(v * 10) / 10;
-    const row = { id: crypto.randomUUID(), corrected: !!d.fixed, n: d.n, m: d.m, h: h == null ? null : r1(h), app: APP,
+    const row = { id: crypto.randomUUID(), corrected: !!d.fixed, n: d.n, m: d.m, h: h == null ? null : r1(h), app: APP + (toPair ? (d.before ? ' pair' : ' train') : ''),
       tip_x: d.tip ? r1(d.tip.x) : null, tip_y: d.tip ? r1(d.tip.y) : null,
       guess: d.det ? { x: r1(d.det.x), y: r1(d.det.y), n: d.det.seg.n, m: d.det.seg.m, k: r1(d.det.k * 10) / 10, dx: r1(d.det.dir.x * 100) / 100, dy: r1(d.det.dir.y * 100) / 100, h0: r1(d.h0), guess: !!d.det.guess } : null,
       pose: pose ? { x: Math.round(pose.x), y: Math.round(pose.y), h: Math.round(pose.h) } : null };
     // pictures: every corrected dart, and one in six of the correct ones
-    const blob = d.picture && (d.fixed || Math.random() < 1 / 6) ? await toJpeg(d.picture) : null;
+    const blob = !d.picture ? null : toPair && d.before ? await toPair(d.before, d.picture) : toPair || d.fixed || Math.random() < 1 / 6 ? await toJpeg(d.picture) : null;
     rows.push({ id: row.id, row, blob });
   }
-  if (rows.length) { await queue(rows); flush(); }
+  if (rows.length) { await queue(rows); await (toPair ? flush() : void flush()); }
 }
 
 // ---------- upload queue (IndexedDB: survives a closed app and works offline) ----------
@@ -62,6 +65,7 @@ export async function flush() {
   busy = true;
   try {
     const c = await sb(), uid = st.account.uid, items = (await run('readonly', (o) => o.getAll())) || [];
+    if ((await c.auth.getSession()).data?.session?.user?.id !== uid) return; // the session ran out: refused darts would be lost, keep them
     for (const it of items.slice(0, 40)) {
       if (getState().account?.uid !== uid) break;
       const row = { ...it.row, owner: uid, image: null };
@@ -78,6 +82,13 @@ export async function flush() {
       await run('readwrite', (o) => o.delete(it.id));
     }
   } catch {} finally { busy = false; }
+}
+
+/** How many of my pictures are on the server; null when it cannot be known now. */
+export async function sentPictures() {
+  if (!getState().account || !navigator.onLine) return null;
+  const { count, error } = await (await sb()).from('cam_samples').select('id', { count: 'exact', head: true }).not('image', 'is', null);
+  return error ? null : count;
 }
 
 /** The starting value learned from everybody's corrections (the server only gives it out once enough players took part). */

@@ -1260,6 +1260,11 @@ a.btn { text-decoration: none; }
 .cam-page-view { align-self: center; width: min(100%, calc(56 * var(--vh))); aspect-ratio: 1; border-radius: var(--r-xl); background: #111; }
 .cam-status.lost, .cam-status.away { background: var(--error-container); color: var(--on-error-container); }
 
+/* ---------- v1.2.6 train the board ---------- */
+.train-darts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .train-darts .cam-slot { justify-content: center; min-height: 52px; cursor: default; }
+.train-bar { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: var(--r-l); background: var(--surface-container); }
+.train-track { height: 8px; border-radius: 4px; background: var(--surface-container-highest); overflow: hidden; } .train-track i { display: block; height: 100%; border-radius: 4px; background: var(--primary); transition: width .4s; }
+
 /* ---------- v1.2.1 camera scoring ---------- */
 .cam-src { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; z-index: -1; }
 .dialog:has(.cam-wiz.live) { width: calc(100 * var(--vw)); height: calc(100 * var(--vh)); max-width: none; max-height: none; padding: 0; border-radius: 0; background: #000; overflow: hidden; }

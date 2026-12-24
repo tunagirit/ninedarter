@@ -768,7 +768,7 @@ export class Tracker {
         for (const p of d.px) this.taken[p] = 1;
         remember(this.state, d);
         const { px, cover, ...dart } = d;
-        dart.id = ++this.ids; this.darts.push({ ...dart, core: px.filter((p) => inBoard[p] && dR[p] >= T) }); ev.push({ type: 'dart', dart, picture: avg });
+        dart.id = ++this.ids; this.darts.push({ ...dart, core: px.filter((p) => inBoard[p] && dR[p] >= T) }); ev.push({ type: 'dart', dart, picture: avg, before: this.ref.rgb });
       }
       this.ref = makeRef(avg); this.dirty = false; this.odd = 0; this.settle = false; this.ep = null; return;
     }

@@ -12,10 +12,11 @@ import { Profile, newPasswordDialog } from './screens/profile.js';
 import { initCloud } from './cloud.js';
 import { Settings } from './screens/settings.js';
 import { CameraPage, CamRequests } from './screens/camlink.js';
+import { TrainPage } from './screens/train.js';
 import { initRemote } from './cam/remote.js';
 import { FriendPage, Messages, Chat, Notifications } from './screens/social.js';
 
-export const VERSION = '1.2.5a';
+export const VERSION = '1.2.6';
 
 // PWA install prompt (Chrome/Edge/Android); Settings shows an install button when available
 window.__installPrompt = null;
@@ -136,11 +137,12 @@ function App() {
     case 'settings': screen = html`<${Settings} />`; break;
     case 'friend': screen = html`<${FriendPage} id=${b} key=${b} />`; break;
     case 'messages': if (b) { full = true; screen = html`<${Chat} id=${b} key=${b} />`; } else screen = html`<${Messages} />`; break;
+    case 'train': full = true; screen = html`<${TrainPage} />`; break;
     case 'camera': full = true; screen = html`<${CameraPage} />`; break;
     case 'notifications': screen = html`<${Notifications} />`; break;
     default: screen = html`<${Home} />`;
   }
-  useEffect(() => { document.documentElement.classList.toggle('locked', full && a === 'game'); setKeepAwake(a === 'camera' || (full && a === 'game' && st.settings.keepAwake !== false)); }, [full, a, st.settings.keepAwake]);
+  useEffect(() => { document.documentElement.classList.toggle('locked', full && a === 'game'); setKeepAwake(a === 'camera' || a === 'train' || (full && a === 'game' && st.settings.keepAwake !== false)); }, [full, a, st.settings.keepAwake]);
   return html`<div class=${'shell' + (full ? ' fullscreen' : '')}>
       ${!full && html`<${Nav} current=${a || ''} />`}
       <main class="main">${screen}</main>

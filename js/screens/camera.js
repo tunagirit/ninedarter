@@ -11,7 +11,7 @@ import { chooseCamera } from './camlink.js';
 import { gameOpen } from '../cam/remote.js';
 
 const MISS = { n: 0, m: 1 };
-const labelOf = (d) => (d.n === 0 ? t('game.miss') : dartLabel(d));
+export const labelOf = (d) => (d.n === 0 ? t('game.miss') : dartLabel(d));
 
 // ---------- drawing the wires ----------
 const RINGS = [R.bull, R.outerBull, R.trebleIn, R.trebleOut, R.doubleIn, R.doubleOut];
@@ -254,7 +254,7 @@ export function CamButton() {
 
 // ---------- "where did it land?" ----------
 /** Returns { n, m, tip } | 'remove' | undefined. The exact point is what the detection learns from. */
-function fixDialog({ det, dart, picture, canRemove }) {
+export function fixDialog({ det, dart, picture, canRemove, train }) { // train: { i, of } — every tip is confirmed, also an untouched one
   return openDialog((close) => {
     const Inner = () => {
       const start = det ? { x: det.x, y: det.y } : { x: 0, y: 0 };
@@ -282,14 +282,14 @@ function fixDialog({ det, dart, picture, canRemove }) {
       const nudge = (dx, dy) => { setTouched(true); setP((o) => ({ x: lim(o.x + dx), y: lim(o.y + dy) })); };
       const alts = det && !touched ? det.alts : judge(p.x, p.y).alts;
       return html`<div class="cam-fix">
-        <div class="row between"><div><div class="title-l">${t('cam.where')}</div><div class="body-s muted">${t('cam.whereSub')}</div></div><div class="cam-seg">${labelOf(seg)}</div></div>
+        <div class="row between"><div><div class="title-l">${train ? t('train.dart', train) : t('cam.where')}</div><div class="body-s muted">${t(train ? 'train.dartSub' : 'cam.whereSub')}</div></div><div class="cam-seg">${labelOf(seg)}</div></div>
         <div class="cam-board"><canvas ref=${big} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => { from.current = null; }}></canvas>
           <canvas ref=${zoom} class=${'cam-zoomed' + (p.x > 0 ? ' l' : ' r')}></canvas></div>
         <div class="cam-nudge">${[['west', -1, 0], ['north', 0, 1], ['south', 0, -1], ['east', 1, 0]].map(([i, x, y]) => html`<${IconBtn} icon=${i} kind="tonal" title=${i} onClick=${() => nudge(x, y)} />`)}</div>
-        <div class="cam-alts">${alts.map((s) => html`<button class="key" onClick=${() => close({ n: s.n, m: s.m, tip: null })}>${labelOf(s)}</button>`)}
-          ${seg.n !== 0 && !alts.some((s) => s.n === 0) && html`<button class="key alt" onClick=${() => close({ ...MISS, tip: null })}>${t('game.miss')}</button>`}</div>
+        ${!train && html`<div class="cam-alts">${alts.map((s) => html`<button class="key" onClick=${() => close({ n: s.n, m: s.m, tip: null })}>${labelOf(s)}</button>`)}
+          ${seg.n !== 0 && !alts.some((s) => s.n === 0) && html`<button class="key alt" onClick=${() => close({ ...MISS, tip: null })}>${t('game.miss')}</button>`}</div>`}
         <div class="actions">${canRemove && html`<${Btn} kind="text" icon="delete" onClick=${() => close('remove')}>${t('cam.notDart')}<//>`}
-          <${Btn} kind="filled" icon="check" disabled=${!touched && !dart} onClick=${() => close(touched ? { n: seg.n, m: seg.m, tip: p } : undefined)}>${t('common.ok')}<//></div>
+          <${Btn} kind="filled" icon="check" disabled=${!touched && !dart} onClick=${() => close(touched || train ? { n: seg.n, m: seg.m, tip: p, touched } : undefined)}>${t(train ? 'train.ok' : 'common.ok')}<//></div>
       </div>`;
     };
     return html`<${Inner} />`;

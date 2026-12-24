@@ -113,6 +113,8 @@ export function pauseCam(v) { if (R) return R.pause(v); paused = v; }
 export function visitDone() { if (R) return R.visit(); if (tracker?.darts.length) { waiting = true; set({ status: 'takeout' }); } }
 /** "The board is empty now": read the empty board again. */
 export function rezero() { if (R) return R.rezero(); if (!tracker) return; tracker.reset(); waiting = false; lost = null; set({ status: 'init', dartsOnBoard: 0 }); }
+/** The straightened empty board, for training pictures. */
+export const emptyBoard = () => tracker?.blank?.rgb || null;
 export const setLearned = (v) => { if (R) return R.learned(); if (tracker) tracker.h0 = typeof v === 'number' ? v : learnedH0(); };
 
 function loop() {
@@ -200,4 +202,14 @@ export function paint(rgb, canvas, { x = 0, y = 0, span = EXT } = {}) {
 }
 export function toJpeg(rgb, q = 0.78) {
   return new Promise((res) => { const c = document.createElement('canvas'); c.width = c.height = SIZE; paint(rgb, c); c.toBlob(res, 'image/jpeg', q); });
+}
+
+/** Training picture: the board before the dart (left) and with the dart (right), so the difference can be learned from. */
+export function toJpegPair(before, after, q = 0.85) {
+  return new Promise((res) => {
+    const c = document.createElement('canvas'), one = document.createElement('canvas'); c.width = SIZE * 2; c.height = one.width = one.height = SIZE;
+    [before, after].forEach((p, i) => { paint(p, one); c.getContext('2d').drawImage(one, i * SIZE, 0); });
+    // the server takes at most 256 KB
+    const make = (k) => c.toBlob((b) => (b && b.size > 250000 && k > 0.4 ? make(k - 0.12) : res(b)), 'image/jpeg', k); make(q);
+  });
 }
