@@ -34,7 +34,15 @@ export const remoteState = (p) => { if (R) set(p); };
 export function setView(rgb) { view = rgb; viewN++; }
 
 // ---------- camera ----------
+let asks = 0;
+/** v1.2.7: the camera is being opened right now; the running stream (the opponent of an online match can watch it). */
+export const opening = () => asks > 0;
+export const camStream = () => stream;
 export async function openCamera(deviceId) {
+  asks++; dispatchEvent(new Event('nd-cam-opening'));
+  try { return await openStream(deviceId); } finally { asks--; }
+}
+async function openStream(deviceId) {
   const my = ++session;
   closeStream();
   const base = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
@@ -136,7 +144,7 @@ function tick() {
   for (const e of evs) {
     if (e.type === 'ready') set({ status: 'throw' });
     else if (e.type === 'dart') { if (!waiting) emit(e); }
-    else if (e.type === 'bounce') { if (!waiting) emit(e); }
+    else if (e.type === 'bounce' || e.type === 'better') { if (!waiting) emit(e); }
     else if (e.type === 'fell' && !waiting) emit(e);
     else if (e.type === 'takeout' || (e.type === 'fell' && !tracker.darts.length)) { waiting = false; check = true; set({ status: 'throw' }); emit({ type: 'takeout' }); }
     else if (e.type === 'odd') check = true;

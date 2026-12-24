@@ -58,6 +58,7 @@ export function TrainPage() {
         haptic(20); put([...list.current, { det: e.dart, picture: e.picture, before: e.before, h0: e.h0 ?? learnedH0() }]);
         if (list.current.length === 3) setTimeout(check, 700);
       }
+      if (e.type === 'better' && !checking.current) put(list.current.map((d) => (d.det?.id === e.id ? { ...d, det: e.dart, picture: e.picture || d.picture } : d)));
       if (e.type === 'takeout' && list.current.length) check(); // fewer than three darts: check them now, the pictures are kept
       if (e.type === 'fell') setTimeout(() => { if (cam.camState().live && !cam.camState().dartsOnBoard) check(); }, 300); // the last one was out before a hand was seen
     });

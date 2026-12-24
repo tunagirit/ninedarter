@@ -1,14 +1,19 @@
 import { html, useState } from '../../vendor/preact-htm.js';
 import { useStore } from '../store.js';
 import { t } from '../i18n.js';
-import { Icon, Btn, Seg, Avatar, Shape, confirmDialog, EmptyState, fmt1 } from '../ui.js';
+import { Icon, Btn, Seg, Avatar, Shape, confirmDialog, EmptyState, fmt1, snack } from '../ui.js';
 import { rematch, deleteMatch, go } from '../match.js';
 import { modeName, TopBar } from './common.js';
 import { StatsTable } from './statstable.js';
 import { RecentItem } from './home.js';
 import * as X01 from '../engines/x01.js';
 import { doubles as DBL } from '../engines/training.js';
+import { host } from '../online/sync.js';
+import { cleanGame } from '../online/rules.js';
 import { sidesOf, sideName, winnerNames } from '../teams.js';
+
+/** v1.2.7: ask the online opponent for another match */
+function again(m) { const g = cleanGame(m.game); if (!g) return go('#/online'); host(g, !!m.cam, m.online).then(() => go('#/online')).catch(() => { snack(t('online.refused')); go('#/online'); }); }
 
 export function Result({ id }) {
   const st = useStore();
@@ -52,10 +57,11 @@ export function Result({ id }) {
         <div class="display-m">${t('result.done')}</div>`}
       <div class="title-l">${summary()}</div>
       ${(m.type === 'x01' || m.type === 'cricket') && multi && !m.config.sets && sides.length > 1 && html`<div class="headline-m num">${legScore.join(' – ')}</div>`}
+      ${m.forfeit && html`<div class="body-m">${t('online.forfeit')}</div>`}
       <div class="body-m">${new Date(m.date).toLocaleString()} · ${mins} ${t('result.min')}</div>
     </div>
     <div class="row wrap" style="justify-content:center">
-      <${Btn} kind="filled" size="m" icon="replay" onClick=${() => rematch(m)}>${t('result.rematch')}<//>
+      <${Btn} kind="filled" size="m" icon="replay" onClick=${() => (m.online ? again(m) : rematch(m))}>${t('result.rematch')}<//>
       <${Btn} kind="tonal" size="m" icon="home" onClick=${() => go('#/')}>${t('nav.play')}<//>
       <${Btn} kind="outlined" size="m" icon="delete" onClick=${del}>${t('common.delete')}<//>
     </div>

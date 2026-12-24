@@ -347,6 +347,10 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
     haptic([20, 60, 20]); snack(t('cam.fellMsg', { n: label(ref.current[i]) }));
     put(ref.current.map((d, k) => (k === i ? { ...MISS, det: null, picture: d.picture, h0: d.h0, sure: false, why: 'fell' } : d)));
   };
+  const better = (e) => { // the camera looked longer at a dart it was not sure about; what the player corrected stays
+    const p = props.current, i = ref.current.findIndex((d) => d.det && d.det.id === e.id); if (i < 0 || p.skip || p.bull || p.ask || p.busy || ref.current[i].fixed) return;
+    put(ref.current.map((d, k) => (k === i ? { ...d, n: e.dart.seg.n, m: e.dart.seg.m, det: e.dart, picture: e.picture || d.picture, sure: e.dart.sure } : d)));
+  };
   const queue = (fn) => { chain.current = chain.current.then(fn).catch((e) => console.warn(e)); };
 
   useEffect(() => {
@@ -354,6 +358,7 @@ export function useCamera({ a, skip, bull, done, submit, ask, label = labelOf })
     return cam.onCam((e) => {
       if (e.type === 'dart') queue(() => add({ n: e.dart.seg.n, m: e.dart.seg.m, det: e.dart, picture: e.picture, h0: e.h0 ?? learnedH0(), sure: e.dart.sure }));
       if (e.type === 'bounce') queue(() => { if (!props.current.bull) return add({ ...MISS, det: null, picture: e.picture, h0: learnedH0(), sure: false, why: 'bounce' }); });
+      if (e.type === 'better') queue(() => better(e));
       if (e.type === 'fell') queue(() => { if (!props.current.bull) drop(e.id); });
       if (e.type === 'takeout') queue(() => {
         if (!ref.current.length || props.current.skip || props.current.bull) return;

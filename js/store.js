@@ -82,7 +82,9 @@ export function subscribe(fn) { subs.add(fn); return () => subs.delete(fn); }
 
 export function useStore() {
   const [, force] = useState(0);
-  useEffect(() => subscribe(() => force((x) => x + 1)), []);
+  const drawn = state;
+  // v1.2.7: what changed between drawing and subscribing (e.g. the sign-in at start) must not be missed
+  useEffect(() => { if (state !== drawn) force((x) => x + 1); return subscribe(() => force((x) => x + 1)); }, []);
   return state;
 }
 

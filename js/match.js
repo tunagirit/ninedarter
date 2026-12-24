@@ -4,6 +4,9 @@ import * as x01 from './engines/x01.js';
 import * as cricket from './engines/cricket.js';
 import { atc, bobs, checkout, c121, doubles, shanghai } from './engines/training.js';
 import { uid } from './darts.js';
+import { snack } from './ui.js';
+import { t } from './i18n.js';
+import { pushMine, undoMine } from './online/sync.js';
 
 export const ENGINES = {
   x01: { compute: x01.compute, stats: x01.stats, bot: x01.botAction },
@@ -18,12 +21,16 @@ export const ENGINES = {
 
 export const go = (hash) => { location.hash = hash; };
 
-export function startMatch(type, config) {
+/** An online match cannot wait: another match starts after it. */
+function onlineRuns() { if (!getState().active?.online) return false; snack(t('online.first')); go('#/game'); return true; }
+
+export function startMatch(type, config, extra = null) {
+  if (onlineRuns()) return;
   update((s) => {
     // v1.1.4: a match that is still running is kept in the paused list instead of being lost
     if (s.active?.actions?.length) s.paused = keepPaused([{ ...s.active, pausedAt: Date.now() }, ...(s.paused || []).filter((p) => p.id !== s.active.id)]);
-    s.active = { id: uid(), type, config, actions: [], started: Date.now() };
-    s.lastSetup[type] = config;
+    s.active = { id: uid(), type, config, actions: [], started: Date.now(), ...extra };
+    if (!extra) s.lastSetup[type] = config;
   });
   // v1.1.8: the dart animation plays first, the match opens underneath just before it fades
   if (typeof window !== 'undefined' && window.ndIntro && getState().settings.startAnim !== false) window.ndIntro({ beforeOut: () => go('#/game') });
@@ -39,6 +46,7 @@ export function computeActive(active = getState().active) {
 export function pushAction(action) {
   const a = getState().active;
   if (!a) return null;
+  if (a.online) return pushMine(action); // the match ends when the server has the last visit
   const actions = [...a.actions, action];
   const st = ENGINES[a.type].compute(a.config, actions);
   update((s) => { s.active = { ...a, actions }; });
@@ -49,6 +57,7 @@ export function pushAction(action) {
 export function undo() {
   const a = getState().active;
   if (!a || !a.actions.length) return false;
+  if (a.online) return undoMine();
   const actions = [...a.actions];
   const eng = ENGINES[a.type];
   actions.pop();
@@ -61,11 +70,12 @@ export function undo() {
   return true;
 }
 
-function finishMatch(st) {
+/** forfeit: the online opponent left before the end */
+export function finishMatch(st, { forfeit = false } = {}) {
   const a = getState().active;
   const stats = ENGINES[a.type].stats(st, a.config);
   const rec = {
-    id: a.id, type: a.type, date: a.started, ended: Date.now(), config: a.config, actions: a.actions,
+    id: a.id, ...(a.online ? { online: a.online.opp, game: a.online.game, ...(a.online.cam ? { cam: true } : {}) } : {}), ...(forfeit ? { forfeit: true } : {}), type: a.type, date: a.started, ended: Date.now(), config: a.config, actions: a.actions,
     players: a.config.players, stats, ...(st.tie ? { tie: true } : {}),
     ...(a.config.teams ? { winner: null, winners: (a.config.teams[st.winner] || []).map((i) => a.config.players[i].id) } : { winner: a.config.players[st.winner]?.id ?? null }),
   };
@@ -113,6 +123,7 @@ export function pauseActive() {
 
 /** Bring a paused match back; whatever was running goes to the paused list. */
 export function resumeMatch(id) {
+  if (onlineRuns()) return;
   update((s) => {
     const list = s.paused || [];
     const m = list.find((p) => p.id === id);

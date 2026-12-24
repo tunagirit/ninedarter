@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The darts scorer that feels like a modern app.</b><br/>
-  X01 · Cricket · Training games · Bots · Deep stats · Friends — right in your browser.<br/>
+  X01 · Cricket · Training games · Bots · Online play · Deep stats · Friends — right in your browser.<br/>
   <sub>by <b>Renstek</b> · <a href="https://instagram.com/renstekk">@renstekk</a> · <a href="mailto:info@renstek.com">info@renstek.com</a></sub>
 </p>
 
@@ -52,6 +52,7 @@
 | 🤖 **Bots** | 11 levels, from ~25 to ~107 average, throwing on real board geometry and following checkout routes. |
 | 📊 **Stats** | 3-dart average, first 9, checkout %, best leg, high finish, ton counts, cricket MPR, records and trend charts. |
 | 👥 **Friends** | Account, profile photo, cloud sync, friends, shared match history, messages and notifications. |
+| 🌍 **Online play** | Play X01 or Cricket against anyone in the world: quick match, your own rules, or invite a friend. Both can show their board live while throwing (optional, no sound, nothing is recorded). Lost connection? The match goes on where it was. |
 | 📷 **Automatic camera scoring** (beta) | Point your phone at the board: it finds the board, counts your darts and passes the turn when you pull them. The camera picture is processed on the device; for signed-in players the cropped board picture of some darts is sent to improve the detection and can be deleted in the settings. Correcting a dart teaches it, and **Settings → Train the board** lets you throw just to improve the detection. |
 | 🗣️ **Caller** | Checkout hints and a voice that calls your scores — *“One hundred and eighty!”* |
 | 🎨 **Design** | Material 3 Expressive: dynamic colour, expressive shapes, spring motion, light & dark themes. |
@@ -81,6 +82,7 @@
 | 🤖 **Botlar** | 11 seviye, ~25'ten ~107 ortalamaya; gerçek tahta geometrisinde atar, checkout rotalarını izler. |
 | 📊 **İstatistik** | 3 dart ortalaması, ilk 9, checkout %, en iyi leg, en yüksek bitiriş, 100+/140+/180, Cricket MPR, rekorlar ve gelişim grafikleri. |
 | 👥 **Arkadaşlar** | Hesap, profil fotoğrafı, bulut senkronizasyonu, arkadaşlar, ortak maç geçmişi, mesajlar ve bildirimler. |
+| 🌍 **Online oyun** | Dünyanın her yerinden biriyle X01 veya Cricket oyna: hızlı maç, kendi kuralların ya da arkadaşına davet. İkiniz de atarken tahtanızı canlı gösterebilirsiniz (isteğe bağlı, ses yok, kayıt yok). Bağlantı koparsa maç kaldığı yerden sürer. |
 | 📷 **Kamerayla otomatik skor** (beta) | Telefonu tahtaya doğrult: tahtayı kendisi bulur, okları sayar, okları çekince sırayı geçirir. Görüntü cihazda işlenir; yanlış okunan oku düzelttikçe öğrenir. |
 | 🗣️ **Sesli anons** | Checkout önerileri ve skoru okuyan ses — *“One hundred and eighty!”* |
 | 🎨 **Tasarım** | Material 3 Expressive: dinamik renk, ifadeli şekiller, yaylı hareketler, açık ve koyu tema. |

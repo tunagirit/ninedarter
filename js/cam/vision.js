@@ -631,21 +631,23 @@ export function judge(x, y, hidden = false) {
 }
 
 // ---------- following the board over time ----------
+const LONG = 10; // pictures averaged for a dart that is hard to read
 /**
  * Feed it straightened frames (~10 per second); it answers with events:
  *  { type: 'ready' }            empty board stored, throw away
  *  { type: 'dart', dart }       a new dart
+ *  { type: 'better', id, dart } the same dart after a longer look
  *  { type: 'takeout' }          the board is empty again
  *  { type: 'odd' }              something small changed that is no dart: worth measuring the camera again
  *  { type: 'moved' }            the picture changed for good: the camera was bumped or the light switched
  */
 export class Tracker {
   constructor({ pose = null, h0 = 0, state = {} } = {}) { this.pose = pose; this.h0 = h0; this.state = state; this.ids = 0; this.reset(); }
-  reset() { this.mode = 'init'; this.blank = null; this.ref = null; this.prev = null; this.darts = []; this.still = 0; this.sum = null; this.sumN = 0; this.noise = 3; this.odd = 0; this.checkAt = 0; this.dirty = true; this.taken = null; this.gone = 0; this.settle = false; this.warned = false; this.ep = null; }
+  reset() { this.mode = 'init'; this.blank = null; this.ref = null; this.prev = null; this.darts = []; this.still = 0; this.sum = null; this.sumN = 0; this.noise = 3; this.odd = 0; this.checkAt = 0; this.dirty = true; this.taken = null; this.gone = 0; this.settle = false; this.warned = false; this.ep = null; this.hold = null; }
   /** What counts as a change, from the noise of this camera (three pictures are averaged). */
   get T() { return Math.max(14, Math.min(40, this.noise * 4.5)); }
 
-  get calm() { return !this.moving && this.still > 1 && !this.dirty; }
+  get calm() { return !this.moving && this.still > 1 && !this.dirty && !this.hold; }
 
   motion(rgb) {
     const p = this.prev; if (!p) return 1;
@@ -666,9 +668,10 @@ export class Tracker {
       if (this.pulled(rgb)) this.gone++; else this.gone = 0;
       if (this.gone >= 2 && !(this.darts.length === 1 && !this.hand)) { this.empty(); ev.push({ type: 'takeout' }); return ev; }
     }
-    if (this.moving) { this.still = 0; this.sum = null; this.dirty = true; return ev; }
+    if (this.moving) { this.still = 0; this.sum = null; this.hold = null; this.dirty = true; return ev; }
     this.still++;
     if (this.still < 2) return ev;                       // let the dart stop wobbling
+    if (this.hold) this.longer(rgb, ev);
     if (!this.sum) { this.sum = new Float32Array(rgb.length); this.sumN = 0; }
     for (let i = 0; i < rgb.length; i++) this.sum[i] += rgb[i];
     this.sumN++;
@@ -681,9 +684,21 @@ export class Tracker {
     this.look(avg, now, ev);
     return ev;
   }
-  setBlank(avg) { this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; this.gone = 0; this.settle = false; this.warned = false; }
+  /** v1.2.7: not sure about the last dart? Then look a little longer: the average of LONG pictures has half the noise. */
+  longer(rgb, ev) {
+    const q = this.hold; for (let i = 0; i < rgb.length; i++) q.sum[i] += rgb[i];
+    if (++q.n < LONG) return;
+    this.hold = null; const i = this.darts.length - 1; if (this.darts[i]?.id !== q.id) return;
+    const avg = new Uint8ClampedArray(rgb.length); for (let k = 0; k < avg.length; k++) avg[k] = q.sum[k] / q.n;
+    const dR = difference(q.ref, avg), l = findDarts(dR, { T: this.T, pose: this.pose, h0: this.h0, taken: q.taken, state: this.state }); if (l.length !== 1) return;
+    const { px, cover, ...dart } = l[0], old = this.darts[i]; dart.id = q.id;
+    for (const p of px) this.taken[p] = 1;
+    this.darts[i] = { ...dart, core: px.filter((p) => inBoard[p] && dR[p] >= this.T) }; this.ref = makeRef(avg);
+    if (dart.sure !== old.sure || Math.hypot(dart.x - old.x, dart.y - old.y) > 0.5) ev.push({ type: 'better', id: q.id, dart, picture: avg });
+  }
+  setBlank(avg) { this.hold = null; this.blank = makeRef(avg); this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.dirty = false; this.gone = 0; this.settle = false; this.warned = false; }
   /** All darts are out: count again from the stored empty board. */
-  empty() { this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.gone = 0; this.dirty = true; this.settle = true; }
+  empty() { this.hold = null; this.ref = this.blank; this.darts = []; this.taken = null; this.odd = 0; this.gone = 0; this.dirty = true; this.settle = true; }
 
   /**
    * v1.2.4: what moves in front of the board between two calm pictures. A hand or a person is big; a dart that hits a wire
@@ -763,6 +778,7 @@ export class Tracker {
     const found = nR < NBOARD * 0.13 ? findDarts(dR, { T, pose: this.pose, h0: this.h0, taken: this.taken, state: this.state }) : [];
     if (!found.length && this.odd && now - this.odd > 700 && nR < NBOARD * 0.04 && this.darts.length) { const g = guessFromFlight(dR, T, this.pose); if (g) found.push(g); }
     if (found.length) {
+      const ref = this.ref, before = this.taken ? new Uint8Array(this.taken) : new Uint8Array(SIZE * SIZE);
       this.taken = this.taken || new Uint8Array(SIZE * SIZE);
       for (const d of found.slice(0, 3)) {
         for (const p of d.px) this.taken[p] = 1;
@@ -770,7 +786,8 @@ export class Tracker {
         const { px, cover, ...dart } = d;
         dart.id = ++this.ids; this.darts.push({ ...dart, core: px.filter((p) => inBoard[p] && dR[p] >= T) }); ev.push({ type: 'dart', dart, picture: avg, before: this.ref.rgb });
       }
-      this.ref = makeRef(avg); this.dirty = false; this.odd = 0; this.settle = false; this.ep = null; return;
+      this.ref = makeRef(avg); this.dirty = false; this.odd = 0; this.settle = false; this.ep = null;
+      this.hold = found.length === 1 && !found[0].sure && !found[0].guess ? { id: this.ids, ref, taken: before, sum: Float32Array.from(avg, (v) => v * 3), n: 3 } : null; return;
     }
     // something else is there (hand, person, bumped camera): wait, and give up on it after a while
     if (!this.odd) this.odd = now;
@@ -780,14 +797,14 @@ export class Tracker {
   }
 
   /** The camera was measured again a little more exactly; what is on the board did not change. */
-  follow(rgb, pose) { this.pose = pose; this.prev = null; this.sum = null; if (this.darts.length) this.ref = makeRef(rgb); else this.setBlank(rgb); }
+  follow(rgb, pose) { this.hold = null; this.pose = pose; this.prev = null; this.sum = null; if (this.darts.length) this.ref = makeRef(rgb); else this.setBlank(rgb); }
 
   /**
    * The camera moved and was measured again. The straightened board looks the same from there, so nothing is lost:
    * returns 'empty', 'same' (the darts are still in) or 'unknown' (something new is on the board).
    */
   rebase(rgb, pose) {
-    this.pose = pose; this.prev = null; this.sum = null; this.ep = null; this.still = 0; this.warned = false; this.odd = 0;
+    this.pose = pose; this.prev = null; this.sum = null; this.hold = null; this.ep = null; this.still = 0; this.warned = false; this.odd = 0;
     if (!this.blank) return 'empty';
     const T = this.T + 6, nB = changed(difference(this.blank, rgb), T);
     if (nB < 260) { const had = this.darts.length; this.setBlank(rgb); return had ? 'pulled' : 'empty'; }

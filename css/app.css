@@ -1309,3 +1309,22 @@ a.btn { text-decoration: none; }
 .cam-nudge { display: flex; justify-content: center; gap: 8px; }
 .cam-alts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; } .cam-alts .key { height: 46px; font-size: 17px; }
 @media (orientation: landscape) and (max-height: 520px) { .cam-view { width: 130px; } .cam-status { min-height: 34px; } .cam-actions .key { height: 36px; font-size: 13px; } .cam-foot { display: none; } .cam-board { width: min(100%, calc(46 * var(--vh))); } }
+
+/* ---------- v1.2.7 online play ---------- */
+.online-go { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.online-go .arena-card { padding: 18px 16px; gap: 4px; min-height: 176px; border-radius: var(--r-xl); } .online-go .arena-card .arena-icon { width: 60px; height: 60px; border-radius: 20px; }
+.online-go .arena-title { font-size: clamp(19px, 5.4vw, 26px); } .online-go .arena-sub { font-size: 13px; }
+.online-wait { align-items: center; text-align: center; padding: 22px 18px; }
+.online-none { padding: 4px; }
+.online-join { flex: none; padding: 9px 16px; border-radius: 999px; background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 14px; }
+.list-item:disabled { opacity: 0.55; cursor: default; } .list-item .meta .msr { vertical-align: -2px; }
+.online-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 6px 4px 14px; border-radius: 999px; background: var(--surface-container); color: var(--on-surface-variant); }
+.online-bar.bad { background: var(--error-container); color: var(--on-error-container); }
+.online-turn { display: flex; flex-direction: column; gap: 10px; align-items: stretch; justify-content: center; flex: 1; min-height: 0; }
+.online-video { position: relative; flex: 1; min-height: clamp(150px, calc(30 * var(--vh)), 420px); border-radius: var(--r-xl); overflow: hidden; background: #111; display: grid; place-items: center; }
+.online-video video, .online-video img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; } .online-video .icon-btn { position: absolute; right: 8px; top: 8px; }
+.online-video.wait .cam-wait { width: 40%; align-self: center; } .online-video.own { flex: none; height: clamp(180px, calc(40 * var(--vh)), 380px); }
+.empty .msr { position: relative; } /* the icon was hidden behind its shape */
+/* the strip takes room: the cricket board still has to show every row */
+@media (max-width: 899px) { .online-bar { min-height: 36px; padding-top: 2px; padding-bottom: 2px; } .online-bar ~ .game-body .cricket .head .thrower { display: none; } .online-bar ~ .game-body .cricket .head { padding: 4px 6px; } .online-bar ~ .game-body .cricket .head .avatar { width: 30px; height: 30px; font-size: 12px; } }
+@media (max-height: 480px) { .online-bar ~ .game-body .cricket .head .avatar-wrap, .online-bar ~ .game-body .cricket .head .avatar { display: none; } }

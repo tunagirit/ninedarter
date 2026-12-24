@@ -13,11 +13,19 @@ import { modeName } from './common.js';
 import { StatsTable } from './statstable.js';
 import { CamButton, leaveGame, useCamera } from './camera.js';
 import { gameOpen } from '../cam/remote.js';
+import { OnlineBar, OppTurn, NeedCam, leaveDialog, useVideo } from './online.js';
+import { online, canUndo } from '../online/sync.js';
 
 export function Game() {
   const st = useStore();
   const a = st.active;
   useEffect(() => { gameOpen(true); return leaveGame; }, []); // leaving the match switches the camera off (v1.2.3: another device stays paired)
+  // the opponent's visits are announced like my own
+  useEffect(() => {
+    if (!a?.online) return;
+    const on = ({ detail: e }) => { if (e.type === 'visit') afterPush(a, e.state); if (e.type === 'undo') snack(t('online.undone', { name: a.config.players[1 - a.online.me].name })); };
+    addEventListener('nd-online', on); return () => removeEventListener('nd-online', on);
+  }, [a?.id]);
   if (!a) return null;
   if (a.type === 'x01') return html`<${X01Game} a=${a} />`;
   if (a.type === 'cricket') return html`<${CricketGame} a=${a} />`;
@@ -31,6 +39,12 @@ export function Game() {
 }
 
 // ---------- shared pieces ----------
+/** v1.2.7 online: what this player may do now. wait: the opponent throws (or the last visit is still on its way); need: camera match without a camera */
+function useOnlineTurn(a, s, darts) {
+  const v = useVideo(), o = a.online, wait = !!o && (s.finished || s.current !== o.me), need = !!o && !wait && o.cam && !v.mine;
+  useEffect(() => { if (o && !wait) online().line?.live(darts); }, [darts, wait]);
+  return { wait, need, block: wait || need, panel: wait ? html`<${OppTurn} a=${a} pl=${a.config.players[s.finished ? o.me : s.current]} done=${s.finished} />` : need ? html`<${NeedCam} />` : null };
+}
 async function exitDialog() {
   const r = await openDialog((close) => html`
     <div class="icon-head"><${Icon} n="pause_circle" size=${32} /></div>
@@ -47,13 +61,13 @@ async function exitDialog() {
 
 function GameTop({ a, sub, children, menu = {} }) {
   return html`<div class="game-top">
-    <${IconBtn} icon="close" title=${t('common.close')} onClick=${exitDialog} />
+    <${IconBtn} icon="close" title=${t('common.close')} onClick=${() => (a.online ? leaveDialog(a) : exitDialog())} />
     <div class="info"><div class="title-m">${modeName(a.type, a.config)}</div>${sub && html`<div class="body-s muted">${sub}</div>`}</div>
-    <${IconBtn} icon="undo" title=${t('game.undo')} disabled=${!a.actions.length} onClick=${() => { haptic(15); if (undo()) snack(t('game.undone')); }} />
+    <${IconBtn} icon="undo" title=${t('game.undo')} disabled=${a.online ? !canUndo(a) : !a.actions.length} onClick=${() => { haptic(15); if (undo()) snack(t('game.undone')); }} />
     ${children}
     ${a.type !== 'c121' && html`<${CamButton} />`}
     <${IconBtn} icon="tune" title=${t('game.settings')} onClick=${() => gameSettingsDialog(a, menu)} />
-  </div>`;
+  </div>${a.online && html`<${OnlineBar} a=${a} />`}`;
 }
 
 /** v1.1.1 in-game quick settings: caller, vibration, input mode and the game's own options. */
@@ -186,12 +200,14 @@ function X01Game({ a }) {
   const cur = s.current;
   const side = s.side;
   const pl = config.players[cur];
-  const isBot = !!pl.bot;
+  const vid = useVideo(), theirs = !!a.online && (s.finished || cur !== a.online.me);
+  const isBot = !!pl.bot || theirs || (!!a.online?.cam && !vid.mine); // not my turn (bot, online opponent)
   const before = s.remaining[side];
   // v1.2.1: the camera enters darts one by one, like the dart pad
   const cam = useCamera({ a, skip: isBot || s.finished, bull: s.bulloff ? (v) => bullOff(v) : null,
     done: (ds) => { const e = evaluateDarts(before, ds, s.rules, s.opened[side]); return ds.length >= 3 || e.bust || e.checkout; }, submit: (ds) => submit({ darts: ds }) });
   const mode = cam.on ? 'camera' : typed, pending = cam.on ? cam.darts : manual, perDart = mode === 'darts' || cam.on;
+  const net = useOnlineTurn(a, s, pending);
 
   useBot(a, s, () => X01.botAction(s, config));
   useEffect(() => { setPending([]); setEntry(''); setMult(1); }, [a.actions.length]);
@@ -304,9 +320,9 @@ function X01Game({ a }) {
         })}
       </div>
 
-      <div class=${'input-panel' + (isBot && !s.finished ? ' waiting' : '')}>
-        ${isBot && !s.finished ? html`<div class="entry botmsg" style="justify-content:center;gap:12px"><${Avatar} p=${pl} spin /><span class="title-m">${t('game.botThinking', { name: pl.name })}</span></div>` : null}
-        ${bo ? (!isBot && html`<div class="bulloff-head"><div class="title-l">${t('game.bulloff')} · ${pl.name}</div><div class="body-s muted">${t('game.bulloffSub')}</div></div>
+      <div class=${'input-panel' + (pl.bot && !s.finished ? ' waiting' : '')}>
+        ${net.block ? net.panel : null}${pl.bot && !s.finished ? html`<div class="entry botmsg" style="justify-content:center;gap:12px"><${Avatar} p=${pl} spin /><span class="title-m">${t('game.botThinking', { name: pl.name })}</span></div>` : null}
+        ${net.block ? null : bo ? (!isBot && html`<div class="bulloff-head"><div class="title-l">${t('game.bulloff')} · ${pl.name}</div><div class="body-s muted">${t('game.bulloffSub')}</div></div>
           <div class="dartpad bulloff-pad">
             <button class="alt" onClick=${() => bullOff(0)}>${t('game.bullMiss')}</button>
             <button class="b" onClick=${() => bullOff(25)}>Bull</button>
@@ -374,10 +390,11 @@ function CricketGame({ a }) {
   const [mult, setMult] = useState(1);
   const [locked, lock] = useLock();
   const cur = s.current, side = s.side, pl = config.players[cur];
-  const isBot = !!pl.bot;
+  const vid = useVideo(), isBot = !!pl.bot || (!!a.online && (s.finished || cur !== a.online.me || (a.online.cam && !vid.mine)));
   const cam = useCamera({ a, skip: isBot || s.finished, bull: s.bulloff ? (v) => bullOff(v) : null, done: (ds) => ds.length >= 3 || !!CR.preview(config, a.actions, ds).legOver, submit: (ds) => submit(ds),
     ask: s.mode !== 'fullboard' ? null : async (d) => { if (!CR.needsBedChoice(s, d)) return d; const c = await bedChoiceDialog(d); return { ...d, bed: c === 'bed' }; } });
   const pending = cam.on ? cam.darts : manual;
+  const net = useOnlineTurn(a, s, pending);
   const view = useMemo(() => (pending.length ? CR.preview(config, a.actions, pending) : s), [s, pending]);
   useBot(a, s, () => CR.botAction(s, config, a.actions));
   useEffect(() => { setPending([]); setMult(1); }, [a.actions.length]);
@@ -409,7 +426,7 @@ function CricketGame({ a }) {
   const set = useStore().settings;
   // v1.1.5b: tapping the board is always free (no turns), so it is offered only without bots (bots need turns)
   const hasBots = config.players.some((p) => p.bot);
-  const canBoard = s.mode !== 'fullboard' && !hasBots;
+  const canBoard = s.mode !== 'fullboard' && !hasBots && !a.online;
   const boardMode = canBoard && set.cricketInput === 'board' && !cam.on;
   // no bots -> free tapping without turns; with bots -> tap your marks on your turn, then Enter
   const freeTap = boardMode;
@@ -490,7 +507,7 @@ function CricketGame({ a }) {
         </div>`; })}
       </div>
       <div class="input-panel">
-        ${isBot ? html`<div class="entry" style="justify-content:center;gap:12px"><${Avatar} p=${pl} spin /><span class="title-m">${t('game.botThinking', { name: pl.name })}</span></div>`
+        ${net.block ? net.panel : isBot ? html`<div class="entry" style="justify-content:center;gap:12px"><${Avatar} p=${pl} spin /><span class="title-m">${t('game.botThinking', { name: pl.name })}</span></div>`
         : bo ? html`
           <div class="bulloff-head"><div class="title-l">${t('game.bulloff')} · ${pl.name}</div><div class="body-s muted">${t('game.bulloffSub')}</div></div>
           <div class="dartpad bulloff-pad">

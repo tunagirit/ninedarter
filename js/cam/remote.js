@@ -205,12 +205,13 @@ function screenSide(me) {
     onLost: show,
     onMessage(m) {
       if (m.t === 'bye') return setTimeout(() => L === me && close(false), 0);
-      if (['dart', 'takeout', 'bounce', 'fell'].includes(m.t) && !(m.n >= visit)) return;
+      if (['dart', 'better', 'takeout', 'bounce', 'fell'].includes(m.t) && !(m.n >= visit)) return;
       if (m.t === 'dart') queue(async () => {
         const dart = unpackDart(m.d); if (!dart) return;
         const picture = (await decode(cleanPic(m.p))) || last || new Uint8ClampedArray(SIZE * SIZE * 3);
         last = picture; cam.setView(picture); await ready(); cam.emit({ type: 'dart', dart, picture, h0: Number.isFinite(m.h) ? Math.max(-12, Math.min(12, m.h)) : undefined });
       });
+      if (m.t === 'better') queue(async () => { const dart = unpackDart(m.d); if (!dart) return; await ready(); cam.emit({ type: 'better', id: dart.id, dart }); });
       if (m.t === 'bounce') queue(async () => { await ready(); cam.emit({ type: 'bounce', picture: last || undefined }); });
       if (m.t === 'fell' && Number.isInteger(m.i)) queue(async () => { await ready(); cam.emit({ type: 'fell', id: m.i }); });
       if (m.t === 'takeout') queue(async () => { await ready(); cam.emit({ type: 'takeout' }); });
@@ -246,6 +247,7 @@ function cameraSide(me) {
     start() {
       off = cam.onCam((e) => {
         if (e.type === 'dart') { const h = h0 ?? learnedH0(), n = visit; queue(async () => { const p = await jpeg(e.picture, 0.6); viewAt = Date.now(); const m = { t: 'dart', d: packDart(e.dart), h, n, p }; if (n === visit) open.push(m); me.pipe.push(m); }); }
+        if (e.type === 'better') { const n = visit; queue(() => { const m = { t: 'better', d: packDart(e.dart), n }; if (n === visit) open.push(m); me.pipe.push(m); }); }
         if (e.type === 'bounce' || e.type === 'fell') { const n = visit; queue(() => { const m = e.type === 'fell' ? { t: 'fell', i: e.id, n } : { t: 'bounce', n }; if (n === visit) open.push(m); me.pipe.push(m); }); }
         if (e.type === 'takeout') { const n = visit; queue(() => { viewAt = 0; open = []; me.pipe.push({ t: 'takeout', n }); }); }
       });

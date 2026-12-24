@@ -215,7 +215,7 @@ export async function deleteAccount(current) {
 
 // ---------- matches ----------
 // v1.2.0: only me and my current friends are listed as participants (the server enforces the same rule)
-const toRow = (m, uid, friendIds) => ({ id: m.id, owner: uid, participants: [...new Set(m.players.map((p) => p.id).filter((id) => isUuid(id) && (id === uid || friendIds.has(id))))], type: m.type, data: { ...m, synced: undefined }, played_at: new Date(m.date).toISOString() });
+const toRow = (m, uid, friendIds) => ({ id: m.id, owner: uid, participants: [...new Set(m.players.map((p) => p.id).filter((id) => isUuid(id) && (id === uid || (!m.online && friendIds.has(id)))))] /* online: both players save their own copy */, type: m.type, data: { ...m, synced: undefined }, played_at: new Date(m.date).toISOString() });
 
 const MATCH_TYPES = new Set(['x01', 'cricket', 'atc', 'bobs27', 'checkout', 'c121', 'doubles', 'shanghai']);
 const hueOf = (h) => { const n = Number(h); return Number.isFinite(n) ? ((Math.round(n) % 360) + 360) % 360 : 50; };

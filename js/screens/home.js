@@ -3,6 +3,7 @@ import { useStore, mePlayer, friendPlayer } from '../store.js';
 import { t } from '../i18n.js';
 import { Icon, Btn, Shape, Avatar, confirmDialog } from '../ui.js';
 import { computeActive, go, abandonMatch, startMatch, resumeMatch, discardPaused } from '../match.js';
+import { giveUp } from '../online/sync.js';
 import { modeName } from './common.js';
 import { winnerNames } from '../teams.js';
 import { aggregateX01 } from './stats.js';
@@ -158,8 +159,8 @@ function PausedList({ active, paused }) {
     return min < 1 ? t('home.justNow') : min < 60 ? t('home.minAgo', { n: min }) : min < 1440 ? t('home.hourAgo', { n: Math.round(min / 60) }) : new Date(ts).toLocaleDateString();
   };
   const remove = async (it) => {
-    if (!(await confirmDialog({ title: t('game.abandonQ'), text: t('game.abandonText'), ok: t('game.abandon'), cancel: t('common.cancel'), danger: true, icon: 'delete' }))) return;
-    if (it.running) abandonMatch(); else discardPaused(it.m.id);
+    if (!(await confirmDialog({ title: t('game.abandonQ'), text: t(it.m.online ? 'online.leaveS' : 'game.abandonText', { name: it.m.online ? it.m.config.players[1 - it.m.online.me].name : '' }), ok: t('game.abandon'), cancel: t('common.cancel'), danger: true, icon: 'delete' }))) return;
+    if (it.m.online) giveUp(); else if (it.running) abandonMatch(); else discardPaused(it.m.id);
   };
   return html`<section class="paused-list">
     <div class="row between"><div class="label-l">${t(items.length > 1 ? 'home.resumeMany' : 'home.resume')}</div>${items.length > 1 && html`<span class="badge">${items.length}</span>`}</div>

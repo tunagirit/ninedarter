@@ -1,4 +1,4 @@
--- ninedarter — Supabase schema (v1.0.1 … v1.2.0)
+-- ninedarter — Supabase schema (v1.0.1 … v1.2.7)
 -- Supabase Dashboard → SQL Editor → New query → bu dosyanın tamamını yapıştırıp "Run".
 -- Safe to run more than once.
 
@@ -430,6 +430,203 @@ create policy "cam link send" on realtime.messages for insert to authenticated w
 do $$ begin
   if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'cam_links') then
     alter publication supabase_realtime add table public.cam_links;
+  end if;
+end $$;
+
+commit;
+
+-- ====================================================================================================
+-- v1.2.7: online play — two players anywhere in the world.
+-- online_matches pairs two accounts, online_log keeps the visits in the order they arrived (append only, one row per visit).
+-- Clients never write to the tables: every change goes through the functions below. Video goes from device to device
+-- (or as small pictures over the private channel "game:<id>") and is never stored.
+-- ====================================================================================================
+begin;
+
+create table if not exists public.online_matches (
+  id uuid primary key default gen_random_uuid(),
+  host uuid not null references public.profiles (id) on delete cascade,
+  guest uuid references public.profiles (id) on delete cascade,
+  target uuid references public.profiles (id) on delete cascade, -- an invitation for this player only
+  game jsonb not null check (jsonb_typeof(game) = 'object' and octet_length(game::text) < 400),
+  cam boolean not null default false, -- both players must show their board
+  status text not null default 'open' check (status in ('open', 'playing', 'done', 'ended', 'declined')),
+  first smallint not null default 0 check (first in (0, 1)),
+  ended_by uuid,
+  host_seen timestamptz not null default now(),
+  guest_seen timestamptz,
+  created_at timestamptz not null default now(),
+  started_at timestamptz
+);
+create index if not exists online_matches_open on public.online_matches (created_at desc) where status = 'open';
+create index if not exists online_matches_host on public.online_matches (host, created_at desc);
+create index if not exists online_matches_guest on public.online_matches (guest, created_at desc);
+create index if not exists online_matches_target on public.online_matches (target, created_at desc);
+create index if not exists online_matches_age on public.online_matches (created_at);
+
+create table if not exists public.online_log (
+  match_id uuid not null references public.online_matches (id) on delete cascade,
+  n integer not null check (n between 0 and 1999),
+  who uuid not null references public.profiles (id) on delete cascade,
+  act jsonb not null check (jsonb_typeof(act) = 'object' and octet_length(act::text) < 300),
+  primary key (match_id, n)
+);
+
+create table if not exists public.online_blocks (
+  owner uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+  blocked uuid not null references public.profiles (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (owner, blocked)
+);
+create index if not exists online_blocks_blocked on public.online_blocks (blocked);
+
+alter table public.online_matches enable row level security;
+alter table public.online_log enable row level security;
+alter table public.online_blocks enable row level security;
+revoke all on public.online_matches, public.online_log, public.online_blocks from anon, authenticated;
+grant select on public.online_matches, public.online_log, public.online_blocks to authenticated;
+
+create or replace function public.online_member(m uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.online_matches o where o.id = m and auth.uid() in (o.host, o.guest)) $$;
+
+drop policy if exists "online matches read own" on public.online_matches;
+create policy "online matches read own" on public.online_matches for select to authenticated using (auth.uid() in (host, guest, target));
+drop policy if exists "online log read own" on public.online_log;
+create policy "online log read own" on public.online_log for select to authenticated using (public.online_member(match_id));
+drop policy if exists "online blocks read own" on public.online_blocks;
+create policy "online blocks read own" on public.online_blocks for select to authenticated using (owner = auth.uid());
+
+-- internal: did one of the two block the other?
+create or replace function public.online_blocked(a uuid, b uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.online_blocks where (owner = a and blocked = b) or (owner = b and blocked = a)) $$;
+
+-- Open a match for everybody (who = null), or invite a friend / the opponent of the last hours.
+create or replace function public.online_create(game jsonb, cam boolean, who uuid default null) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); new_id uuid;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  if who = me then raise exception 'not allowed' using errcode = '42501'; end if;
+  if who is not null and (public.online_blocked(me, who) or not (public.are_friends(me, who) or exists (
+      select 1 from public.online_matches m where m.started_at > now() - interval '3 hours' and ((m.host = me and m.guest = who) or (m.host = who and m.guest = me))))) then
+    raise exception 'not friends' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 8));
+  if (select count(*) from public.online_matches m where m.host = me and m.created_at > now() - interval '10 minutes') >= 30 then
+    raise exception 'rate limit: too many matches' using errcode = 'P0001';
+  end if;
+  delete from public.online_matches m where m.created_at < now() - interval '3 days';
+  update public.online_matches m set status = 'ended', ended_by = me where m.host = me and m.status = 'open';
+  insert into public.online_matches (host, target, game, cam) values (me, who, online_create.game, coalesce(online_create.cam, false)) returning id into new_id;
+  return new_id;
+end $$;
+
+-- Matches waiting for an opponent. The host's app reports every few seconds; without it the match disappears.
+create or replace function public.online_lobby() returns table (id uuid, game jsonb, cam boolean, created_at timestamptz, host uuid, name text, photo text, country text, stats jsonb)
+language sql stable security definer set search_path = '' as $$
+  select m.id, m.game, m.cam, m.created_at, p.id, coalesce(p.display_name, p.username), p.avatar_url, p.country, jsonb_build_object('avg', p.stats -> 'avg', 'mpr', p.stats -> 'mpr')
+    from public.online_matches m join public.profiles p on p.id = m.host
+   where auth.uid() is not null and m.status = 'open' and m.target is null and m.host <> auth.uid() and m.host_seen > now() - interval '45 seconds'
+     and not public.online_blocked(m.host, auth.uid())
+   order by m.created_at desc limit 50 $$;
+
+-- The first player who joins gets it. Who throws first is drawn by the server.
+create or replace function public.online_join(match uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); ok boolean;
+begin
+  if me is null then raise exception 'not signed in'; end if;
+  update public.online_matches m set guest = me, status = 'playing', first = (random() < 0.5)::int, guest_seen = now(), started_at = now()
+   where m.id = match and m.status = 'open' and m.host <> me and (m.target is null or m.target = me)
+     and m.host_seen > now() - interval '60 seconds' and not public.online_blocked(m.host, me);
+  ok := found;
+  if ok then update public.online_matches m set status = 'ended', ended_by = me where m.host = me and m.status = 'open'; end if;
+  return ok;
+end $$;
+
+-- Append one visit. `at` is the place I expect it to get; the answer is the new length, or the current length when somebody else was faster.
+create or replace function public.online_push(match uuid, at integer, act jsonb) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); m public.online_matches; len integer; old public.online_log;
+begin
+  select * into m from public.online_matches o where o.id = match and me in (o.host, o.guest) for update;
+  if not found then raise exception 'not allowed' using errcode = '42501'; end if;
+  select count(*) into len from public.online_log l where l.match_id = match;
+  if at = len - 1 then -- my own message again, because the answer got lost?
+    select * into old from public.online_log l where l.match_id = match and l.n = at;
+    if old.who = me and old.act = online_push.act then return len; end if;
+  end if;
+  if m.status <> 'playing' or at <> len then return -1 - len; end if;
+  insert into public.online_log (match_id, n, who, act) values (match, at, me, online_push.act);
+  if me = m.host then update public.online_matches o set host_seen = now() where o.id = match; else update public.online_matches o set guest_seen = now() where o.id = match; end if;
+  return len + 1;
+end $$;
+
+-- "I am still here"; answers with what is new. away: seconds since the other player reported.
+create or replace function public.online_ping(match uuid) returns json
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); m public.online_matches;
+begin
+  update public.online_matches o set host_seen = case when o.host = me then now() else o.host_seen end, guest_seen = case when o.guest = me then now() else o.guest_seen end
+   where o.id = match and me in (o.host, o.guest) returning * into m;
+  if not found then return null; end if;
+  return json_build_object('status', m.status, 'ended_by', m.ended_by, 'n', (select count(*) from public.online_log l where l.match_id = match),
+    'away', extract(epoch from now() - (case when m.host = me then m.guest_seen else m.host_seen end))::int);
+end $$;
+
+-- Cancel an open match, turn down an invitation, or give up a running match.
+create or replace function public.online_leave(match uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.online_matches m set ended_by = auth.uid(), status = case when m.status = 'open' and m.target = auth.uid() then 'declined' else 'ended' end
+   where m.id = match and m.status in ('open', 'playing') and (auth.uid() in (m.host, m.guest) or (m.status = 'open' and m.target = auth.uid())) $$;
+
+-- The other player has been gone for two minutes: the match is over.
+create or replace function public.online_claim(match uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid();
+begin
+  update public.online_matches m set status = 'ended', ended_by = case when m.host = me then m.guest else m.host end
+   where m.id = match and m.status = 'playing' and me in (m.host, m.guest) and (case when m.host = me then m.guest_seen else m.host_seen end) < now() - interval '2 minutes';
+  return found;
+end $$;
+
+create or replace function public.online_done(match uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.online_matches m set status = 'done' where m.id = match and m.status = 'playing' and auth.uid() in (m.host, m.guest) $$;
+
+-- Blocked players do not see each other's matches and cannot play each other.
+create or replace function public.online_block(who uuid, block boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid();
+begin
+  if me is null or who is null or who = me then raise exception 'not allowed' using errcode = '42501'; end if;
+  if not block then delete from public.online_blocks where owner = me and blocked = who; return; end if;
+  if (select count(*) from public.online_blocks where owner = me) >= 500 then raise exception 'rate limit: too many blocks' using errcode = 'P0001'; end if;
+  insert into public.online_blocks (owner, blocked) values (me, who) on conflict do nothing;
+end $$;
+
+create or replace function public.online_topic_ok(topic text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.online_matches m where 'game:' || m.id::text = topic and auth.uid() in (m.host, m.guest)
+    and m.status = 'playing' and m.started_at > now() - interval '12 hours') $$;
+
+revoke execute on function public.online_member(uuid), public.online_blocked(uuid, uuid), public.online_create(jsonb, boolean, uuid), public.online_lobby(), public.online_join(uuid),
+  public.online_push(uuid, integer, jsonb), public.online_ping(uuid), public.online_leave(uuid), public.online_claim(uuid), public.online_done(uuid), public.online_block(uuid, boolean), public.online_topic_ok(text) from public, anon;
+revoke execute on function public.online_blocked(uuid, uuid) from authenticated;
+grant execute on function public.online_member(uuid), public.online_create(jsonb, boolean, uuid), public.online_lobby(), public.online_join(uuid),
+  public.online_push(uuid, integer, jsonb), public.online_ping(uuid), public.online_leave(uuid), public.online_claim(uuid), public.online_done(uuid), public.online_block(uuid, boolean), public.online_topic_ok(text) to authenticated;
+
+drop policy if exists "online game receive" on realtime.messages;
+create policy "online game receive" on realtime.messages for select to authenticated using (extension = 'broadcast' and public.online_topic_ok((select realtime.topic())));
+drop policy if exists "online game send" on realtime.messages;
+create policy "online game send" on realtime.messages for insert to authenticated with check (extension = 'broadcast' and public.online_topic_ok((select realtime.topic())));
+
+-- invitations and joins show up at once
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'online_matches') then
+    alter publication supabase_realtime add table public.online_matches;
   end if;
 end $$;
 

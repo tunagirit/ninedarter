@@ -13,10 +13,12 @@ import { initCloud } from './cloud.js';
 import { Settings } from './screens/settings.js';
 import { CameraPage, CamRequests } from './screens/camlink.js';
 import { TrainPage } from './screens/train.js';
+import { OnlinePage, OnlineRequests } from './screens/online.js';
+import { initOnline } from './online/sync.js';
 import { initRemote } from './cam/remote.js';
 import { FriendPage, Messages, Chat, Notifications } from './screens/social.js';
 
-export const VERSION = '1.2.6';
+export const VERSION = '1.2.7';
 
 // PWA install prompt (Chrome/Edge/Android); Settings shows an install button when available
 window.__installPrompt = null;
@@ -42,7 +44,7 @@ const NAV = [
 ];
 
 function Nav({ current }) {
-  const top = ['play', 'game', 'result', 'messages', 'notifications'].includes(current) ? '' : current === 'friend' || current === 'stats' || current === 'history' ? 'profile' : current;
+  const top = ['play', 'game', 'result', 'messages', 'notifications'].includes(current) ? '' : current === 'friend' || current === 'stats' || current === 'history' ? 'profile' : current === 'online' ? 'arena' : current;
   return html`<nav class="navbar" aria-label="Main">
     <a class="rail-fab" href="#/play" title=${t('home.newGame')}><${Icon} n="sports_score" /></a>
     ${NAV.map((n) => html`<a class=${'nav-item' + (top === n.id ? ' active' : '')} href=${'#/' + n.id} aria-current=${top === n.id ? 'page' : null}>
@@ -132,6 +134,7 @@ function App() {
     case 'result': screen = html`<${Result} id=${b} key=${b} />`; break;
     case 'history': screen = html`<${Profile} tab="history" key="history" />`; break;
     case 'arena': screen = html`<${Arena} />`; break;
+    case 'online': screen = html`<${OnlinePage} />`; break;
     case 'stats': screen = html`<${Profile} tab="stats" pid=${b} key=${'stats' + (b || '')} />`; break;
     case 'players': case 'profile': screen = html`<${Profile} key="profile" />`; break;
     case 'settings': screen = html`<${Settings} />`; break;
@@ -147,12 +150,13 @@ function App() {
       ${!full && html`<${Nav} current=${a || ''} />`}
       <main class="main">${screen}</main>
     </div>
-    <${DialogHost} /><${SnackHost} /><${CamRequests} />`;
+    <${DialogHost} /><${SnackHost} /><${CamRequests} /><${OnlineRequests} />`;
 }
 
 render(html`<${App} />`, document.getElementById('app'));
 initCloud();
 initRemote();
+initOnline();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // When a new version takes over, reload once so the fresh files are used (not on the very first install).
