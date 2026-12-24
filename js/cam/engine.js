@@ -201,4 +201,3 @@ export function paint(rgb, canvas, { x = 0, y = 0, span = EXT } = {}) {
 export function toJpeg(rgb, q = 0.78) {
   return new Promise((res) => { const c = document.createElement('canvas'); c.width = c.height = SIZE; paint(rgb, c); c.toBlob(res, 'image/jpeg', q); });
 }
-export const shareOn = () => getState().settings.camShare === true;

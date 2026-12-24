@@ -1,11 +1,12 @@
 // v1.2.1 camera scoring — learning. Every confirmed or corrected dart teaches this device how far the tip really was from
-// the detected one. With permission (settings.camShare, off by default) the straightened board pictures of the darts are
-// also sent to the server, so that everybody's detection improves; no picture is kept or sent without it.
+// the detected one. The straightened board pictures of some darts are
+// also sent to the server of a signed-in player, so that everybody's detection improves (v1.2.5a: always, the intro and the
+// settings say so; the player can delete them). A friend's phone used as the camera never sends its pictures.
 import { getState, update } from '../store.js';
 import { sb } from '../cloud.js';
 
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-const PRIOR_N = 12, KEEP = 60, APP = '1.2.5';
+const PRIOR_N = 12, KEEP = 60, APP = '1.2.5a';
 
 /** Length (mm) of the metal point the camera does not see: shared starting value + what was learned on this device. */
 export function learnedH0(s = getState().settings) {
@@ -24,7 +25,7 @@ export function residual(dart, h0, tip) {
  * A finished visit. darts: [{ n, m, det (what the camera saw or null), tip (exact point tapped by the player or null), fixed, h0, picture }]
  */
 export async function learn(darts, pose, toJpeg, may = true) {
-  const share = may && getState().settings.camShare === true, rows = [];
+  const share = may, rows = [];
   for (const d of darts) {
     if (!d.det && !d.tip) continue;
     const h = d.fixed ? (d.tip ? residual(d.det, d.h0, d.tip) : null) : residual(d.det, d.h0, d.det);
@@ -57,12 +58,12 @@ export const clearQueue = () => run('readwrite', (o) => o.clear()).catch(() => {
 let busy = false;
 export async function flush() {
   const st = getState();
-  if (busy || st.settings.camShare !== true || !st.account || !navigator.onLine) return;
+  if (busy || !st.account || !navigator.onLine) return;
   busy = true;
   try {
     const c = await sb(), uid = st.account.uid, items = (await run('readonly', (o) => o.getAll())) || [];
     for (const it of items.slice(0, 40)) {
-      if (getState().settings.camShare !== true || getState().account?.uid !== uid) break;
+      if (getState().account?.uid !== uid) break;
       const row = { ...it.row, owner: uid, image: null };
       if (it.blob) {
         const path = `${uid}/${it.id}.jpg`;

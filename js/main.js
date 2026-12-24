@@ -15,7 +15,7 @@ import { CameraPage, CamRequests } from './screens/camlink.js';
 import { initRemote } from './cam/remote.js';
 import { FriendPage, Messages, Chat, Notifications } from './screens/social.js';
 
-export const VERSION = '1.2.5';
+export const VERSION = '1.2.5a';
 
 // PWA install prompt (Chrome/Edge/Android); Settings shows an install button when available
 window.__installPrompt = null;

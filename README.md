@@ -52,7 +52,7 @@
 | 🤖 **Bots** | 11 levels, from ~25 to ~107 average, throwing on real board geometry and following checkout routes. |
 | 📊 **Stats** | 3-dart average, first 9, checkout %, best leg, high finish, ton counts, cricket MPR, records and trend charts. |
 | 👥 **Friends** | Account, profile photo, cloud sync, friends, shared match history, messages and notifications. |
-| 📷 **Automatic camera scoring** (beta) | Point your phone at the board: it finds the board, counts your darts and passes the turn when you pull them. Pictures are processed on the device; correcting a dart teaches it. |
+| 📷 **Automatic camera scoring** (beta) | Point your phone at the board: it finds the board, counts your darts and passes the turn when you pull them. The camera picture is processed on the device; for signed-in players the cropped board picture of some darts is sent to improve the detection and can be deleted in the settings. Correcting a dart teaches it. |
 | 🗣️ **Caller** | Checkout hints and a voice that calls your scores — *“One hundred and eighty!”* |
 | 🎨 **Design** | Material 3 Expressive: dynamic colour, expressive shapes, spring motion, light & dark themes. |
 | 📴 **Offline** | Install it as an app; it works without internet and without an account. |

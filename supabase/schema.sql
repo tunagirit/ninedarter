@@ -281,7 +281,7 @@ commit;
 --    alter table public.profiles validate constraint stats_shape;
 
 -- ====================================================================================================
--- v1.2.1: camera scoring — dart samples that players choose to share (opt-in, off by default)
+-- v1.2.1: camera scoring — dart samples of signed-in players (since v1.2.5a always sent; players can delete them)
 -- Pictures are private: only the owner (and the project owner in the dashboard) can read them.
 -- ====================================================================================================
 begin;

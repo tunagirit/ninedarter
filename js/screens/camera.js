@@ -2,7 +2,7 @@
 import { html, useState, useEffect, useRef } from '../../vendor/preact-htm.js';
 import { useStore, update, getState } from '../store.js';
 import { t } from '../i18n.js';
-import { Icon, IconBtn, Btn, Switch, openDialog, snack, haptic } from '../ui.js';
+import { Icon, IconBtn, Btn, openDialog, snack, haptic } from '../ui.js';
 import { dartLabel, segmentAt, BOARD_ORDER, R } from '../darts.js';
 import * as cam from '../cam/engine.js';
 import { findBoard, snapCorners, scoreCorners, rotateCorners, validCorners, fromCorners, cameraPose, project, judge, CAL_POINTS } from '../cam/vision.js';
@@ -180,7 +180,6 @@ function Wizard({ close }) {
   const begin = () => {
     if (started.current) return;
     const v = cam.camVideo(); if (!pts.current || !v?.videoWidth || !validCorners(pts.current, v.videoWidth, v.videoHeight)) return snack(t('cam.badFit'));
-    if (s.camShare == null) update((x) => { x.settings.camShare = false; });
     started.current = true; haptic(40); snack(t('cam.started'));
     cam.startScoring(pts.current, v.videoWidth, v.videoHeight, info?.id);
     close(true);
@@ -195,8 +194,6 @@ function Wizard({ close }) {
     <div class="cam-tips">
       ${[['phone_android', 'cam.tip1'], ['crop_free', 'cam.tip2'], ['light_mode', 'cam.tip3'], ['back_hand', 'cam.tip4']].map(([i, k]) => html`<div><${Icon} n=${i} /><span class="body-m">${t(k)}</span></div>`)}
     </div>
-    <div class="cam-share"><${Icon} n="volunteer_activism" /><div class="grow"><div class="title-s">${t('cam.share')}</div><div class="body-s muted">${t('cam.shareSub')}${!st.account ? ' ' + t('cam.shareLogin') : ''}</div></div>
-      <${Switch} checked=${s.camShare === true} onChange=${(v) => update((x) => { x.settings.camShare = v; })} label=${t('cam.share')} /></div>
     <div class="body-s muted">${t('cam.beta')}</div>
     ${err && html`<div class="cam-err"><${Icon} n="error" /> ${t(err)}</div>`}
     <${Btn} kind="filled" size="m" icon="photo_camera" disabled=${busy} onClick=${() => open()}>${t(busy ? 'cam.opening' : 'cam.open')}<//>
