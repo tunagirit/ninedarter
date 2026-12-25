@@ -85,6 +85,22 @@ for (let g = 0; g < 400; g++) {
   const r = R.fold(game.t, c, log); ask({ f: 'fold', type: game.t, config: c, log }, { actions: r.actions, by: r.by, state: state(game.t, r.state), used: r.used });
 }
 for (const v of [null, 5, 'x', {}, [], { t: 'atc' }, { t: 'x01', s: 1e9, o: '<b>', l: 99, players: 1 }, [{ n: 5, m: 9 }], [{ n: 25, m: 3 }], [{ n: 0 }], [{ n: 20, m: 3, x: 1 }], [{ n: 1.5, m: 1 }], [1], [{ n: 1, m: 1 }, { n: 1, m: 1 }, { n: 1, m: 1 }, { n: 1, m: 1 }]]) ask({ f: 'clean', v }, { game: R.cleanGame(v), darts: R.cleanDarts(v) });
+// ---- matches and photos from the server (untrusted) ----
+{
+  const { cleanRemoteMatch, safePhoto } = await import('../../js/cloud.js'), { SUPABASE_URL: server } = await import('../../js/config.js');
+  const photos = [null, undefined, 5, '', 'data:image/png;base64,AA', 'data:image/svg+xml;base64,AA', 'data:image/jpeg;base64,', 'data:image/webp,AA', 'DATA:image/png;base64,A', 'https://a.example/x.png', 'javascript:alert(1)', `${server}/storage/v1/object/public/avatars/u/1.jpg`, `${server}/storage/v1/object/public/other/1.jpg`, `${server}.evil.example/storage/v1/object/public/avatars/1.jpg`, ` ${server}/storage/v1/object/public/avatars/1.jpg`];
+  for (const u of photos) ask({ f: 'photo', u, server }, safePhoto(u));
+  const odd = () => one([null, 0, 5, -1.5, '', 'x', '12', ' 7 ', true, false, {}, { a: 1 }, 'ğ'.repeat(60), '😀'.repeat(30), 1e9, -725.5, ...photos.slice(4, 12)]);
+  for (let i = 0; i < 3000; i++) {
+    const n = int(0, 5) ? int(1, 4) : int(0, 17), d = { type: one([...types, ...types, 'x02', 5, null]), date: coin(0.9) ? int(0, 2e12) : odd(), players: Array.from({ length: n }, (_, k) => ({ id: 'p' + k, name: 'N' + k, hue: odd(), photo: one(photos), extra: odd() })), stats: Array.from({ length: n }, () => ({ avg: rnd() * 100 })), config: coin(0.8) ? { start: 501, players: [] } : one([null, 5, 'x', {}]), more: odd() };
+    if (coin(0.4) && n) { const p = one(d.players); p[one(['name', 'id', 'hue', 'photo'])] = odd(); }
+    if (coin(0.1)) d[one(['players', 'stats', 'date', 'type', 'id'])] = odd();
+    if (coin(0.05) && n && Array.isArray(d.stats)) d.stats[0] = odd();
+    if (coin(0.05) && n && Array.isArray(d.players)) d.players[0] = odd();
+    const sent = JSON.parse(JSON.stringify(d)); ask({ f: 'remote', d: sent, id: 'row' + i, server }, cleanRemoteMatch(sent, 'row' + i));
+  }
+  for (const d of [null, 5, 'x', [], {}, true]) ask({ f: 'remote', d, id: 'r', server }, cleanRemoteMatch(d, 'r'));
+}
 // ---- darts ----
 for (const out of ['double', 'straight', 'master']) for (let rem = -3; rem <= 185; rem++) for (const left of [1, 2, 3]) ask({ f: 'route', rem, left, out }, { route: D.checkoutRoute(rem, left, out), min: D.minCheckoutDarts(rem, out), one: D.isOneDartFinish(rem, out) });
 for (let i = 0; i < 3000; i++) { const x = rnd() * 360 - 180, y = rnd() * 360 - 180; ask({ f: 'segment', x, y }, D.segmentAt(x, y)); }

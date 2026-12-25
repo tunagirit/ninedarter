@@ -311,7 +311,7 @@ fn game_settings(a: &J, menu: Menu) {
             </> }
         }
     });
-    spawn(async { drop(done.await) });
+    spawn(async { let _ = done.await; });
 }
 
 /// Speak, celebrate and tell after a visit.
@@ -646,7 +646,7 @@ fn x01_game(c: Cx) -> impl Fn() -> Html + 'static {
             let done = open_dialog(move |_, close: Close<()>| move || html! { <>
                 <div class="headline-s">{t("game.liveStats")}</div>{stats_table("x01", &p, &st)}<div class="actions">{btn("filled", "", t("common.close"), move || close.cancel())}</div>
             </> });
-            spawn(async { drop(done.await) });
+            spawn(async { let _ = done.await; });
         });
         let card = |k: usize| {
             let active = k == side && !s.finished;
@@ -728,7 +728,7 @@ fn x01_game(c: Cx) -> impl Fn() -> Html + 'static {
                     { for (1..=20).map(|n| html! { <button class="n" onclick={move |_: MouseEvent| i.add(n)}>{n}</button> }) }
                     <button class="n" onclick={move |_: MouseEvent| i.add(25)} disabled={mult == 3}>{if mult == 2 { "Bull" } else { "25" }}</button>
                     <button onclick={move |_: MouseEvent| i.add(0)}>{t("game.miss")}</button>
-                    <button class="wide alt" onclick={move |_: MouseEvent| i.darts.upd(|l| drop(l.pop()))} disabled={darts.is_empty()}>{icon("backspace")}</button>
+                    <button class="wide alt" onclick={move |_: MouseEvent| i.darts.upd(|l| { l.pop(); })} disabled={darts.is_empty()}>{icon("backspace")}</button>
                     <button class="go" onclick={send} disabled={darts.is_empty()}>{icon("check")}</button>
                 </div>
             </> }
@@ -1011,7 +1011,7 @@ fn cricket_game(c: Cx) -> impl Fn() -> Html + 'static {
                         <button class={format!("b{bull_dead}")} onclick={move |_: MouseEvent| add(25, 1)}>{"Bull"}</button>
                         <button class={format!("b red{bull_dead}")} onclick={move |_: MouseEvent| add(25, 2)}>{t("game.redBull")}</button>
                     }
-                    <button class="alt" style={alt_wide.then_some("grid-column:span 2")} onclick={move |_: MouseEvent| manual.upd(|l| drop(l.pop()))} disabled={darts.is_empty()}>{icon("backspace")}</button>
+                    <button class="alt" style={alt_wide.then_some("grid-column:span 2")} onclick={move |_: MouseEvent| manual.upd(|l| { l.pop(); })} disabled={darts.is_empty()}>{icon("backspace")}</button>
                     <button class={if darts.is_empty() { "go miss" } else { "go" }} style={format!("grid-column:span {go_span}")} onclick={send}>
                         {icon(if darts.is_empty() { "block" } else { "keyboard_return" })}{" "}{t(if darts.is_empty() { "game.missTurn" } else { "game.enter" })}</button>
                 </div>
@@ -1312,7 +1312,7 @@ fn shanghai_game(c: Cx) -> impl Fn() -> Html + 'static {
                 <button class="key" style="background:var(--secondary-container);color:var(--on-secondary-container)" onclick={move |_: MouseEvent| add(2)}>{"D"}{tgt}</button>
                 <button class="key" style="background:var(--tertiary-container);color:var(--on-tertiary-container)" onclick={move |_: MouseEvent| add(3)}>{"T"}{tgt}</button>
             </div>
-            <button class="key alt slim" onclick={move |_: MouseEvent| manual.upd(|l| drop(l.pop()))} disabled={ms.is_empty()}>{icon("backspace")}</button>
+            <button class="key alt slim" onclick={move |_: MouseEvent| manual.upd(|l| { l.pop(); })} disabled={ms.is_empty()}>{icon("backspace")}</button>
         </> } };
         frame(&a, format!("{} {tgt}/{}", t("game.round"), s["rounds"].i()), side, panel)
     }

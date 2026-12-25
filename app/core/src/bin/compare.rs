@@ -51,6 +51,8 @@ fn answer(q: &J) -> J {
             }
         }
         "clean" => jo! { "game": rules::clean_game(&q["v"]), "darts": rules::clean_darts(&q["v"]) },
+        "remote" => nd_core::remote::clean_match(&q["d"], q["id"].s(), q["server"].s()).unwrap_or(J::Null),
+        "photo" => nd_core::remote::safe_photo(&q["u"], q["server"].s()).map_or(J::Null, J::from),
         "config" => rules::config_of(&q["g"], &q["players"], q["first"].i()),
         "newer" => numbers::newer(q["a"].s(), q["b"].s()).into(),
         "load" => {

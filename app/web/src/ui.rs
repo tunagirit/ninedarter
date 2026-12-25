@@ -420,9 +420,6 @@ struct Snack {
 pub fn snack(text: impl Into<String>) {
     show_snack(text.into(), None);
 }
-pub fn snack_action(text: impl Into<String>, label: &'static str, f: impl Fn() + 'static) {
-    show_snack(text.into(), Some((label, Rc::new(f))));
-}
 fn show_snack(text: String, action: Option<(&'static str, Rc<dyn Fn()>)>) {
     let (id, ms) = (next_id(), if action.is_some() { 5000 } else { 2600 });
     SNACK.replace(Some(Snack { id, text, action }));

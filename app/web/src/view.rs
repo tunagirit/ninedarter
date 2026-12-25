@@ -271,9 +271,6 @@ impl Timer {
             clear_timeout(id);
         }
     }
-    pub fn runs(&self) -> bool {
-        self.0.get() != 0
-    }
 }
 
 /// `with!(a, b; move || ...)`: the closure gets its own a and b.

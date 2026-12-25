@@ -207,7 +207,7 @@ fn setup_dialog(who: J) -> impl Future<Output = Option<(J, bool)>> {
         let mut first = jo! { "t": "x01", "s": 501, "o": "double", "m": "cricket", "l": 2 };
         first.merge(&state::setting("onlineLast"));
         let (g, camera) = (c.sig(first), c.sig(false));
-        let put = move |k: &'static str, v: J| g.upd(|g| drop(g.set(k, v)));
+        let put = move |k: &'static str, v: J| g.upd(|g| { g.set(k, v); });
         let words = move |k: &'static str, l: &[&'static str], text: &str| seg("", &g.with(|g| g[k].text()), l.iter().map(|v| opt(v.to_string(), t(&format!("{text}{v}")))).collect(), move |v| put(k, v.into()));
         let field = |k: &str, el: Html| html! { <div class="field"><span class="label-l">{t(k)}</span>{el}</div> };
         let ok = move || {
@@ -257,7 +257,7 @@ fn blocked_dialog() {
             <div class="actions">{btn("filled", "", t("common.close"), move || close.cancel())}</div>
         </> }
     });
-    spawn(async { drop(done.await) });
+    spawn(async { let _ = done.await; });
 }
 
 // ---------- invitations, on every screen ----------

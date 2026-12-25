@@ -114,7 +114,7 @@ fn forgot_dialog(first: String) {
             </> }
         }
     });
-    spawn(async { drop(done.await) });
+    spawn(async { let _ = done.await; });
 }
 pub fn new_password_dialog() {
     let done = open_dialog(|c, close: Close<()>| {
@@ -160,7 +160,7 @@ pub fn new_password_dialog() {
             <div class="actions">{btn("text", "", t("common.cancel"), cancel)}{btn_if(!busy.get(), "filled", "", t("common.save"), save)}</div>
         </> }
     });
-    spawn(async { drop(done.await) });
+    spawn(async { let _ = done.await; });
 }
 /// Delete the account for good (asks for the password).
 fn delete_account_dialog() {
@@ -190,7 +190,7 @@ fn delete_account_dialog() {
             <div class="actions">{btn("text", "", t("common.cancel"), move || close.cancel())}{btn_if(!busy.get(), "danger", "", t("profile.deleteAccount"), del)}</div>
         </> }
     });
-    spawn(async { drop(done.await) });
+    spawn(async { let _ = done.await; });
 }
 fn username_dialog() {
     let done = open_dialog(|c, close: Close<()>| {
@@ -210,7 +210,7 @@ fn username_dialog() {
             <div class="actions">{btn("text", "", t("common.cancel"), move || close.cancel())}{btn("filled", "", t("common.save"), save)}</div>
         </> }
     });
-    spawn(async { drop(done.await) });
+    spawn(async { let _ = done.await; });
 }
 
 // ---------- sign in / sign up ----------

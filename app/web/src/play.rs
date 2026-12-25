@@ -49,9 +49,6 @@ pub fn begin(kind: &str, config: J, extra: Option<J>) {
         go("#/game");
     }
 }
-pub fn compute_active() -> Option<State> {
-    game::of(&state::get()["active"])
-}
 fn set_actions(actions: Vec<J>) {
     state::update(|s| {
         s.at("active").set("actions", actions);
