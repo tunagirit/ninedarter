@@ -3,5 +3,21 @@
 version = 4
 
 [[package]]
+name = "implicit-clone"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1689b939ee35e3a075b0834b5672efd43aec8a6e81a1c6002b76a5ca2f211ae0"
+
+[[package]]
 name = "nd-core"
 version = "0.1.0"
+dependencies = [
+ "implicit-clone",
+]
+
+[[package]]
+name = "nd-vision"
+version = "0.1.0"
+dependencies = [
+ "nd-core",
+]

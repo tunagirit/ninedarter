@@ -572,3 +572,5 @@ macro_rules! jo {
     () => { $crate::json::J::obj() };
     ($($k:literal : $v:expr),+ $(,)?) => { $crate::json::J::Obj(::std::rc::Rc::new(vec![$(($k.into(), $crate::json::J::from($v))),+])) };
 }
+#[cfg(feature = "yew")]
+impl implicit_clone::ImplicitClone for J {}

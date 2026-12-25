@@ -1,0 +1,17 @@
+[package]
+name = "nd-vision"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The picture maths of ../../vision, used directly: the same source files, no copy"
+
+[dependencies]
+nd-core = { path = "../core" }
+
+[features]
+compare = []
+
+[[bin]]
+name = "nd-cam-compare"
+path = "src/bin/compare.rs"
+required-features = ["compare"]
