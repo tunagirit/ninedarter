@@ -10,7 +10,7 @@ import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Answers the page's requests: the app's own files and its fonts from the APK. */
+/** Answers the page's requests: the app's own files from the APK. */
 class Files {
   private final Context ctx;
   Files(Context c) { ctx = c; }
@@ -19,7 +19,6 @@ class Files {
     Uri u = r.getUrl(); String h = u.getHost();
     if (h == null || !"GET".equals(r.getMethod())) return null;
     if (h.equals(MainActivity.HOST)) return own(u);
-    if (h.equals("fonts.googleapis.com") || h.equals("fonts.gstatic.com")) return font(u);
     return null;
   }
 
@@ -44,14 +43,10 @@ class Files {
     if (p.endsWith(".css")) return "text/css";
     if (p.endsWith(".svg")) return "image/svg+xml";
     if (p.endsWith(".png")) return "image/png";
+    if (p.endsWith(".woff2")) return "font/woff2";
+    if (p.endsWith(".wasm")) return "application/wasm";
     if (p.endsWith(".webmanifest") || p.endsWith(".json")) return "application/json";
     return "application/octet-stream";
-  }
-
-  /** Put there by android/fonts.mjs, named after the SHA-256 of the address. */
-  private WebResourceResponse font(Uri u) {
-    try { return reply(200, u.getHost().equals("fonts.googleapis.com") ? "text/css" : "font/woff2", ctx.getAssets().open("fonts/" + Updater.hex(Updater.sha().digest(u.toString().getBytes("UTF-8"))))); }
-    catch (Exception e) { return null; } // not in the APK: from the network
   }
 
   static void copy(InputStream in, OutputStream out) throws java.io.IOException { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }

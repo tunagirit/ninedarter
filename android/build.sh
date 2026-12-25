@@ -10,8 +10,7 @@ V=${VERSION:-$(sed -n "s/^export const VERSION = '\(.*\)';/\1/p" js/main.js)}
 L=0; [ -z "${BASH_REMATCH[4]}" ] || L=$(( $(printf '%d' "'${BASH_REMATCH[4]}") - 96 ))
 CODE=$(( ((BASH_REMATCH[1] * 100 + BASH_REMATCH[2]) * 100 + BASH_REMATCH[3]) * 30 + L ))
 cp -r android "$W/a"; mkdir -p "$W/assets/www" "$W/gen" "$W/cls"
-cp -r index.html manifest.webmanifest css js icons vendor "$W/assets/www/"
-node android/fonts.mjs index.html "$W/assets/fonts"
+cp -r index.html manifest.webmanifest css fonts js icons vendor "$W/assets/www/"
 mkdir -p "$W/a/res/drawable-nodpi"; cp icons/maskable-v3-512.png "$W/a/res/drawable-nodpi/icon.png"
 DBG=
 if [ -n "${TEST:-}" ]; then
