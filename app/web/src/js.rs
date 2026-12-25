@@ -12,6 +12,16 @@ pub fn document() -> web_sys::Document {
 pub fn global() -> JsValue {
     js_sys::global().into()
 }
+/// oklch(l c h) as this web engine understands it: old ones get rgb() from css/old.js
+pub fn color(l: f64, c: f64, h: f64) -> String {
+    let old = get(&global(), "ndOld");
+    call(&old, "color", &[l.into(), c.into(), h.into()]).ok().and_then(|v| v.as_string()).unwrap_or_else(|| format!("oklch({l} {c} {h})"))
+}
+/// The style that gives an element its own hue ("--ph" players, "--sh" swatches), for old web engines with the ready colours
+pub fn hue(name: &str, h: f64) -> String {
+    let old = get(&global(), "ndOld");
+    format!("{name}:{h}{}", call(&old, "hue", &[name.into(), h.into()]).ok().and_then(|v| v.as_string()).unwrap_or_default())
+}
 pub fn now() -> f64 {
     js_sys::Date::now()
 }

@@ -179,7 +179,7 @@ fn avg_chart(m: &J, legs: &[Leg], sides: &Sides) -> Html {
     let (w, h, p) = (600.0, 220.0, 30.0);
     let x = |i: f64| p + i / (len as f64 - 1.0) * (w - p - 10.0);
     let y = |v: f64| 10.0 + (1.0 - (v - min) / if max == min { 1.0 } else { max - min }) * (h - 34.0);
-    let stroke = |i: usize| format!("oklch(0.68 0.16 {})", side_hue(m, &sides[i]));
+    let stroke = |i: usize| crate::js::color(0.68, 0.16, side_hue(m, &sides[i]));
     html! { <>
         <svg class="chart avg-chart" viewBox={format!("0 0 {w} {h}")} preserveAspectRatio="none" role="img" aria-label={t("result.avgChart")}>
             { for [min, (min + max) / 2.0, max].map(|v| html! { <><line class="grid-l" x1={p.to_string()} x2={w.to_string()} y1={y(v).to_string()} y2={y(v).to_string()} /><text x="0" y={(y(v) + 4.0).to_string()}>{(v + 0.5).floor()}</text></> }) }

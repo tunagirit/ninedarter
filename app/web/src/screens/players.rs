@@ -11,14 +11,14 @@ const HUES: [i64; 11] = [285, 320, 350, 20, 45, 80, 150, 175, 200, 235, 260];
 pub fn swatches(hues: &[i64], hue: f64, on: impl Fn(i64) + Copy + 'static) -> Html {
     html! {
         <div class="swatches">{ for hues.iter().map(|&h| html! {
-            <button class={if h as f64 == hue { "swatch on" } else { "swatch" }} style={format!("--sh:{h}")} onclick={move |_: MouseEvent| on(h)} aria-label={format!("hue {h}")}></button>
+            <button class={if h as f64 == hue { "swatch on" } else { "swatch" }} style={crate::js::hue("--sh", h as f64)} onclick={move |_: MouseEvent| on(h)} aria-label={format!("hue {h}")}></button>
         }) }</div>
     }
 }
 pub fn shape_buttons(shapes: &'static [&'static str], hue: f64, shape: &str, on: impl Fn(&'static str) + Copy + 'static) -> Html {
     html! {
         <div class="swatches">{ for shapes.iter().map(|&sh| html! {
-            <button class={if sh == shape { "swatch on" } else { "swatch" }} style={format!("--sh:{hue};background:transparent;color:oklch(0.6 0.15 {hue})")} onclick={move |_: MouseEvent| on(sh)} aria-label={sh}>
+            <button class={if sh == shape { "swatch on" } else { "swatch" }} style={format!("{};background:transparent;color:{}", crate::js::hue("--sh", hue), crate::js::color(0.6, 0.15, hue))} onclick={move |_: MouseEvent| on(sh)} aria-label={sh}>
                 <svg viewBox="0 0 100 100" width="40" height="40"><path d={shape_path(sh)} fill="currentColor" /></svg></button>
         }) }</div>
     }

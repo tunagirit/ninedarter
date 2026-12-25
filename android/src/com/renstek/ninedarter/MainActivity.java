@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
+import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -24,7 +25,10 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import java.io.OutputStream;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -54,7 +58,7 @@ public class MainActivity extends Activity {
     updater = new Updater(this);
     root = new FrameLayout(this);
     root.setBackgroundColor(getResources().getColor(R.color.bg));
-    web = new WebView(this);
+    try { web = new WebView(this); } catch (RuntimeException e) { noEngine(); return; } // it is missing, switched off or being updated
     web.setBackgroundColor(getResources().getColor(R.color.bg));
     root.addView(web, new FrameLayout.LayoutParams(-1, -1));
     setContentView(root);
@@ -84,18 +88,34 @@ public class MainActivity extends Activity {
     tts = new TextToSpeech(getApplicationContext(), (r) -> { ttsOk = r == TextToSpeech.SUCCESS; send("voices", null); });
   }
 
+  /** No web engine on this phone: says what to install. */
+  private void noEngine() {
+    boolean tr = "tr".equals(Locale.getDefault().getLanguage()), chrome = Build.VERSION.SDK_INT >= 24 && Build.VERSION.SDK_INT < 29;
+    String name = chrome ? "Chrome" : "Android System WebView", id = chrome ? "com.android.chrome" : "com.google.android.webview";
+    int p = (int) (24 * getResources().getDisplayMetrics().density);
+    LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setGravity(Gravity.CENTER); box.setPadding(p, p, p, p);
+    TextView t = new TextView(this); t.setTextSize(18); t.setGravity(Gravity.CENTER);
+    t.setText(tr ? "ninedarter için " + name + " gerekli. Play Store'dan yükle ya da etkinleştir, sonra uygulamayı yeniden aç." : "ninedarter needs " + name + ". Install it from the Play Store or switch it on, then open the app again.");
+    Button b = new Button(this); b.setText("Play Store"); b.setOnClickListener((v) -> outside(Uri.parse("https://play.google.com/store/apps/details?id=" + id)));
+    box.addView(t); box.addView(b, new LinearLayout.LayoutParams(-2, -2)); root.setFitsSystemWindows(true); root.addView(box, new FrameLayout.LayoutParams(-1, -1)); setContentView(root);
+  }
+
+  /** A page of the app stays here; others open in the phone's own apps. */
+  private boolean outside(Uri u) {
+    if (ours(u)) return false;
+    String k = u.getScheme();
+    if ("https".equals(k) || "http".equals(k) || "mailto".equals(k)) try { startActivity(new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (Exception e) { /* no app for it */ }
+    return true;
+  }
+
   static boolean ours(Uri u) {
     return u != null && "https".equals(u.getScheme()) && HOST.equals(u.getHost()) && u.getPath() != null && u.getPath().startsWith(BASE);
   }
 
   private class Client extends WebViewClient {
     @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return files.answer(r); }
-    @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-      if (ours(r.getUrl())) return false;
-      String k = r.getUrl().getScheme();
-      if ("https".equals(k) || "http".equals(k) || "mailto".equals(k)) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (Exception e) { /* no app for it */ }
-      return true;
-    }
+    @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return outside(r.getUrl()); }
+    @SuppressWarnings("deprecation") @Override public boolean shouldOverrideUrlLoading(WebView v, String u) { return outside(Uri.parse(u)); } // before Android 7
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { root.removeAllViews(); v.destroy(); web = null; recreate(); return true; }
   }
 

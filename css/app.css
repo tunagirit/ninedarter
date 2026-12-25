@@ -1280,7 +1280,7 @@ a.btn { text-decoration: none; }
 .cam-err, .cam-warn { color: var(--error); } .cam-err { display: flex; gap: 8px; align-items: center; font-weight: 600; }
 .cam-stage { position: relative; flex: 1; min-height: 0; background: #000; }
 .cam-stage > canvas:first-child { position: absolute; inset: 0; width: 100%; height: 100%; } .cam-stage canvas.drag { touch-action: none; cursor: grab; }
-.cam-loupe { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 10px); translate: -50% 0; width: 150px; height: 150px; border-radius: 50%; border: 3px solid #fff; opacity: 0; pointer-events: none; transition: opacity var(--d-fast); } .cam-loupe.on { opacity: 1; }
+.cam-loupe { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 10px); transform: translateX(-50%); width: 150px; height: 150px; border-radius: 50%; border: 3px solid #fff; opacity: 0; pointer-events: none; transition: opacity var(--d-fast); } .cam-loupe.on { opacity: 1; }
 .cam-top { position: absolute; left: 0; right: 0; top: env(safe-area-inset-top); padding: 10px; display: flex; gap: 8px; pointer-events: none; } .cam-top > * { pointer-events: auto; } .cam-top > .grow { pointer-events: none; }
 .cam-sheet { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); background: var(--surface-container-high); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 .cam-hold { height: 8px; border-radius: 4px; background: var(--surface-container-highest); overflow: hidden; } .cam-hold i { display: block; height: 100%; border-radius: 4px; background: var(--primary); transform: scaleX(0); transform-origin: left; transition: transform .3s linear; }

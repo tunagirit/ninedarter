@@ -209,7 +209,7 @@ fn board(marks: impl Fn() -> Vec<Mark> + 'static, on: Rc<dyn Fn(f64, f64)>) -> H
             let view_box = z.map_or(format!("{} {} {} {}", -VIEW, -VIEW, VIEW * 2.0, VIEW * 2.0), |(x, y)| format!("{} {} {} {}", x - Z, y - Z, Z * 2.0, Z * 2.0));
             let up = up.clone();
             let dart = |m: Mark| html! {
-                <g class="bull-dart" transform={format!("translate({} {}) scale({})", m.x, m.y, if z.is_some() { 0.3 } else { 1.0 })} style={format!("--ph:{}", m.hue)}>
+                <g class="bull-dart" transform={format!("translate({} {}) scale({})", m.x, m.y, if z.is_some() { 0.3 } else { 1.0 })} style={crate::js::hue("--ph", m.hue)}>
                     <circle r="10" class="halo" /><circle r="4.5" class="tip" /><text y="-14" text-anchor="middle">{m.label}</text></g>
             };
             html! {

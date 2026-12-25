@@ -85,7 +85,7 @@ pub fn avatar_x(p: &J, size: &str, spin: bool, round: bool) -> Html {
     let name = if round { "circle" } else { known_shape(p["shape"].s()) };
     let d = shape_path(name);
     let class = format!("avatar {}{size}{}", if photo.is_some() { "photo " } else { "" }, if spin { " spin" } else { "" });
-    let style = format!("--ph:{hue}");
+    let style = crate::js::hue("--ph", hue);
     if let Some(photo) = photo {
         let id = format!("av-{name}");
         return html! {
@@ -459,8 +459,8 @@ pub fn confetti() {
         let c: HtmlElement = js::element("i");
         let hue = [h, h + 70.0, h + 180.0, 90.0][i % 4];
         c.style().set_css_text(&format!(
-            "left:{}%;background:oklch(0.75 0.17 {hue});animation-delay:{}s;animation-duration:{}s;border-radius:{}",
-            r() * 100.0, r() * 0.6, 1.8 + r() * 1.4, if i % 3 > 0 { "3px" } else { "50%" }
+            "left:{}%;background:{};animation-delay:{}s;animation-duration:{}s;border-radius:{}",
+            r() * 100.0, crate::js::color(0.75, 0.17, hue), r() * 0.6, 1.8 + r() * 1.4, if i % 3 > 0 { "3px" } else { "50%" }
         ));
         let _ = bx.append_child(&c);
     }

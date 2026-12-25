@@ -9,6 +9,7 @@ const [from, dist] = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (f) => readFileSync(join(root, f), 'utf8').replace(/\r/g, '');
 const version = 'v' + read('app/web/Cargo.toml').match(/^version = "([^"]+)"/m)[1];
+if (!/^v\d\.\d\.\d[a-z]?$/.test(version)) throw new Error(`${version}: every part of a version has one digit, after 1.2.9 comes 1.3.0`);
 /** Replace exactly one place, or stop: the original changed and this script has to follow. */
 const swap = (text, a, b) => {
   const parts = text.split(a);
@@ -32,7 +33,7 @@ page = swap(page, '  <link rel="stylesheet" href="fonts/fonts.css" />\n', `  <li
 page = swap(page, '<script type="module" src="js/main.js"></script>', `<script type="module">import start, { camera_check } from './${glue}'; start({ module_or_path: './${wasm}' }).then(() => { window.ndCameraCheck = camera_check; });</script>`);
 writeFileSync(join(dist, 'index.html'), page);
 
-const shell = ['./', './index.html', './manifest.webmanifest', './css/app.css', './fonts/fonts.css', './fonts/icons.woff2', './fonts/roboto-flex-latin.woff2', './fonts/roboto-flex-latin-ext.woff2',
+const shell = ['./', './index.html', './manifest.webmanifest', './css/app.css', './css/old.js', './fonts/fonts.css', './fonts/icons.woff2', './fonts/roboto-flex-latin.woff2', './fonts/roboto-flex-latin-ext.woff2',
   './icons/icon.svg', './icons/renstek-mark.svg', './icons/icon-v3-192.png', './vendor/supabase.js', `./${glue}`, `./${wasm}`];
 const hash = createHash('sha256');
 for (const f of shell.slice(1)) hash.update(readFileSync(join(dist, f.split('?')[0])));

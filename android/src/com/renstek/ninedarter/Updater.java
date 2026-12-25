@@ -43,7 +43,7 @@ class Updater {
         File f = new File(a.getCacheDir(), "update.apk"); MessageDigest d = sha();
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000);
         if (c.getResponseCode() != 200) throw new Exception("http " + c.getResponseCode());
-        long all = c.getContentLengthLong(), got = 0; int shown = -1;
+        long all = c.getContentLength(), got = 0; int shown = -1;
         try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {
           byte[] b = new byte[65536]; int n;
           while ((n = in.read(b)) > 0) { out.write(b, 0, n); d.update(b, 0, n); got += n; int p = all > 0 ? (int) (got * 100 / all) : 0; if (p != shown) say("load", shown = p); }

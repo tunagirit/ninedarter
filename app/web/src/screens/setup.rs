@@ -116,7 +116,7 @@ async fn add_players(roster: Vec<J>, room: usize, kind: String) -> Vec<J> {
                     html! { <>
                         { for st["players"].a().iter().filter(|p| !there(p)).map(|p| row(state::offline_player(p), t("kind.offline").into())) }
                         <button class="pick-row add" onclick={new}>
-                            <div class="avatar l" style="--ph:285">{icon_s("person_add", 28)}</div><div class="grow title-m">{t("players.newOffline")}</div></button>
+                            <div class="avatar l" style={crate::js::hue("--ph", 285.0)}>{icon_s("person_add", 28)}</div><div class="grow title-m">{t("players.newOffline")}</div></button>
                     </> }
                 }
                 _ => {

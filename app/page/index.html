@@ -26,6 +26,9 @@
       var z = { small: 0.88, large: 1.14 }[s.uiScale];
       if (z) { document.documentElement.style.zoom = z; document.documentElement.style.setProperty('--zoom', z); }
     } catch (e) {}
+    // Web engines that are too old for the app (they cannot read its files), and those that only need another style sheet
+    try { new Function('a?.b'); window.ndTooOld = !window.WebAssembly; } catch (e) { window.ndTooOld = true; }
+    if (!window.ndTooOld && !(CSS.supports('color', 'oklch(0.5 0.1 50)') && CSS.supports('color', 'color-mix(in oklch, red, blue)') && CSS.supports('container-type', 'size') && CSS.supports('height', '1dvh') && CSS.supports('selector(:has(a))'))) document.write('<script src="css/old.js"><\/script>');
   </script>
 </head>
 <body>
@@ -100,23 +103,31 @@
     // launch: once per app start (a reload after an update does not replay it); waits for the app and for the page to be visible
     (function () {
       var seen = false; try { seen = sessionStorage.getItem('nd-splash') === '1'; sessionStorage.setItem('nd-splash', '1'); } catch (e) {}
-      if (seen) return;
+      if (seen || window.ndTooOld) return;
       window.ndIntro({ id: 'splash', afterLoad: true, waitFor: function () { var a = document.getElementById('app'); return a && a.children.length; } });
     })();
   </script>
   <noscript>ninedarter JavaScript gerektirir / requires JavaScript.</noscript>
   <script type="module" src="js/main.js"></script>
   <script>
-    // Safety net: if a file failed to load (e.g. a temporary server error) show a reload button instead of a blank page.
-    setTimeout(function () {
-      var app = document.getElementById('app');
-      if (app && !app.children.length) {
-        var tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0;
-        app.innerHTML = '<div style="min-height:100dvh;display:grid;place-items:center;font-family:system-ui;padding:24px;text-align:center">' +
-          '<div><p style="font-size:18px;margin:0 0 16px">' + (tr ? 'Uygulama yüklenemedi.' : 'The app could not load.') + '</p>' +
-          '<button onclick="location.reload()" style="font:inherit;font-size:16px;padding:12px 28px;border:0;border-radius:24px;background:#d9541a;color:#fff;cursor:pointer">' + (tr ? 'Yenile' : 'Reload') + '</button></div></div>';
+    // Safety net: if a file failed to load (e.g. a temporary server error) show a reload button instead of a blank page;
+    // on a phone with an old web engine say what to update.
+    (function () {
+      function show() {
+        var app = document.getElementById('app'); if (!app || app.children.length) return;
+        var ua = navigator.userAgent, tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0, v = /Chrome\/(\d+)/.exec(ua), old = window.ndTooOld || (v && +v[1] < 95), droid = /Android (\d+)/.exec(ua), button, text;
+        var look = 'display:inline-block;font:inherit;font-size:16px;padding:12px 28px;border:0;border-radius:24px;background:#d9541a;color:#fff;cursor:pointer;text-decoration:none;margin:4px';
+        if (!old) text = tr ? 'Uygulama yüklenemedi.' : 'The app could not load.';
+        else if (window.NDApp && droid) { // Android 7 to 9 show pages with Chrome, the others with Android System WebView
+          var chrome = droid[1] > 6 && droid[1] < 10, name = chrome ? 'Chrome' : 'Android System WebView';
+          text = tr ? 'Bu telefondaki ' + name + ' çok eski. Play Store\'dan güncelle, sonra ninedarter\'ı yeniden aç.' : name + ' on this phone is too old. Update it in the Play Store, then open ninedarter again.';
+          button = '<a href="https://play.google.com/store/apps/details?id=' + (chrome ? 'com.android.chrome' : 'com.google.android.webview') + '" style="' + look + '">' + (tr ? 'Güncelle' : 'Update') + '</a>';
+        } else text = tr ? 'Bu tarayıcı çok eski. Güncelle, sonra yeniden dene.' : 'This browser is too old. Update it, then try again.';
+        app.innerHTML = '<div style="padding:25vh 24px 24px;font-family:system-ui,sans-serif;text-align:center"><p style="font-size:18px;line-height:1.4;margin:0 0 16px">' + text + '</p>' + (button || '') +
+          '<button onclick="location.reload()" style="' + look + '">' + (tr ? 'Yenile' : 'Reload') + '</button></div>';
       }
-    }, 8000);
+      if (window.ndTooOld) show(); else setTimeout(show, 8000);
+    })();
   </script>
 </body>
 </html>

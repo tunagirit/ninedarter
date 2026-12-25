@@ -1,8 +1,8 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for flags.
-const VERSION = 'nd-v1.2.12';
+const VERSION = 'nd-v1.3.3';
 const FLAGS = 'nd-flags';
 const SHELL = [
-  './', './index.html', './manifest.webmanifest', './css/app.css', './fonts/fonts.css', './fonts/icons.woff2', './fonts/roboto-flex-latin.woff2', './fonts/roboto-flex-latin-ext.woff2', './icons/icon.svg', './icons/renstek-mark.svg',
+  './', './index.html', './manifest.webmanifest', './css/app.css', './css/old.js', './fonts/fonts.css', './fonts/icons.woff2', './fonts/roboto-flex-latin.woff2', './fonts/roboto-flex-latin-ext.woff2', './icons/icon.svg', './icons/renstek-mark.svg',
   './vendor/preact-htm.js', './js/main.js', './js/store.js', './js/i18n.js', './js/ui.js', './js/voice.js', './js/native.js', './js/darts.js', './js/bot.js', './js/match.js',
   './js/engines/x01.js', './js/engines/cricket.js', './js/engines/training.js',
   './js/screens/home.js', './js/screens/setup.js', './js/screens/game.js', './js/screens/results.js', './js/screens/stats.js', './js/screens/players.js', './js/screens/settings.js', './js/screens/common.js', './js/screens/statstable.js', './js/screens/profile.js', './js/cloud.js', './js/config.js', './js/teams.js', './js/screens/social.js', './js/screens/starter.js', './js/screens/arena.js', './js/screens/online.js', './js/online/rules.js', './js/online/sync.js', './js/online/video.js', './js/flags.js', './js/screens/camera.js', './js/screens/train.js', './js/cam/vision.js', './js/cam/rust.js', './js/cam/vision.wasm', './js/cam/engine.js', './js/cam/samples.js', './js/cam/link.js', './js/cam/remote.js', './js/screens/camlink.js', './vendor/supabase.js', './icons/icon-v3-192.png',

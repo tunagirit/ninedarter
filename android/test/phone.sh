@@ -4,7 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."; mkdir -p shots srv; S=$ANDROID_HOME; export PATH="$S/platform-tools:$S/emulator:$S/cmdline-tools/latest/bin:$PATH"
 BT=$(ls -d "$S"/build-tools/3[5-9].* | grep -v rc | sort -V | tail -1)
 openssl req -x509 -newkey rsa:2048 -nodes -keyout t.key -out t.crt -days 30 -subj /CN=test 2>/dev/null
-[ ! -f android/test/old.sh ] || { bash android/test/old.sh; exit; } # trial on branch apk only
 V=$(sed -n 's/^version = "\(.*\)"/\1/p' app/web/Cargo.toml | head -1)
 TEST=http://10.0.2.2:8000/ bash android/build.sh old.apk; TEST=http://10.0.2.2:8000/ VERSION=9.0.0 bash android/build.sh new.apk
 node android/sign.mjs old.apk old-s.apk t.key t.crt; node android/sign.mjs new.apk srv/ninedarter.apk t.key t.crt
@@ -32,4 +31,6 @@ if curl -fsSL -o pub.apk "https://github.com/tunagirit/ninedarter/releases/downl
   adb exec-out screencap -p > shots/published.png
   adb shell pidof com.renstek.ninedarter >/dev/null && adb shell dumpsys package com.renstek.ninedarter | grep -q "versionName=$V" && echo "ok   published: runs" || { echo "FAIL published: runs"; R=1; }
 else echo "not published yet"; fi
+adb emu kill >/dev/null 2>&1 || true; sleep 5
+echo "--- Android 5, 6 and 7"; bash android/test/old.sh || R=1
 exit $R

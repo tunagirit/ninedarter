@@ -1,6 +1,7 @@
 // Opens the JavaScript version and the Rust version side by side, does the same in both and compares what is on the screen:
 // every element with its attributes and texts, the saved data, and the picture.
 // node tests/compare-web.mjs [part of a case name] [--all] [--shots]   — needs ./build.sh. --all: 8 looks instead of 2
+// --old: the Rust version against itself in a web engine that is made to look old (css/old.js); only the pictures count
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
@@ -73,11 +74,12 @@ for (const size of ['phone', 'desktop']) for (const theme of ['light', 'dark']) 
 const looks = args.includes('--all') ? LOOKS : [LOOKS[0], LOOKS[7]];
 const SIZE = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
 
-async function one(browser, url, c, look, slow) {
+async function one(browser, url, c, look, slow, old) {
   const ctx = await browser.newContext({ viewport: SIZE[look.size], hasTouch: look.size === 'phone', isMobile: look.size === 'phone', locale: look.lang === 'tr' ? 'tr-TR' : 'en-GB', timezoneId: 'Europe/Istanbul', serviceWorkers: 'block', reducedMotion: 'reduce', permissions: [] });
   await block(ctx);
   const saved = typeof c.data === 'function' ? c.data(look) : c.data;
   await ctx.addInitScript(prepare, { saved: JSON.stringify(saved), now: NOW });
+  if (old) await ctx.addInitScript(() => { CSS.supports = () => false; });
   const page = await ctx.newPage(), errors = [], shots = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push(m.text()); if (/fault/.test(m.text())) errors.push(m.text()); });
@@ -122,7 +124,8 @@ const lines = (a, b) => { // the first places where they differ
 };
 
 if (import.meta.main) {
-  const [js, rust] = await Promise.all([serve(join(app, '..')), serve(join(app, 'dist'))]);
+  const OLD = args.includes('--old');
+  const [js, rust] = await Promise.all([serve(join(app, OLD ? 'dist' : '..')), serve(join(app, 'dist'))]);
   const browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const judge = await browser.newPage(); await mkdir(out, { recursive: true });
   const jobs = CASES.filter((c) => !only.length || only.some((o) => c.name.includes(o))).flatMap((c) => looks.map((l) => [c, l]));
@@ -132,14 +135,14 @@ if (import.meta.main) {
       const [c, look] = job, name = `${c.name} · ${look.size} ${look.theme} ${look.lang}`;
       let say = [];
       for (const slow of [false, true]) { // a difference counts when it is still there with time between the steps
-      const [a, b] = await Promise.all([one(browser, js.url, c, look, slow), one(browser, rust.url, c, look, slow)]), found = [];
+      const [a, b] = await Promise.all([one(browser, js.url, c, look, slow), one(browser, rust.url, c, look, slow, OLD)]), found = [];
       if (a.errors.length) found.push(...a.errors.map((e) => 'JS: ' + e.slice(0, 300)));
       if (b.errors.length) found.push(...b.errors.map((e) => 'Rust: ' + e.slice(0, 300)));
       if (a.shots.length !== b.shots.length) found.push(`${a.shots.length} / ${b.shots.length} pictures`);
       for (const [i, x] of a.shots.entries()) {
         const y = b.shots[i]; if (!y || (found.length && !args.includes('--rest'))) break;
         if (x.name !== y.name) { found.push(`pressed [${x.name}] and [${y.name}]`); break; }
-        const d = lines(x.dom, y.dom); if (d.length) found.push(`[${x.name}]`, ...d);
+        const d = OLD ? [] : lines(x.dom, y.dom); if (d.length) found.push(`[${x.name}]`, ...d);
         if (x.saved !== y.saved) { let k = 0; while (x.saved[k] === y.saved[k]) k++; found.push(`[${x.name}] saved: …${x.saved.slice(Math.max(0, k - 90), k + 90)}`, `     … ${y.saved.slice(Math.max(0, k - 90), k + 90)}`); }
         if (x.calls.join() !== y.calls.join()) found.push(`[${x.name}] calls:`, ...lines(x.calls, y.calls));
         const p = await pixels(judge, x.png, y.png); worst = Math.max(worst, p);

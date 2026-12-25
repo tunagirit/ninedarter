@@ -204,7 +204,7 @@ pub fn settings() -> Html {
                         <div class="field"><span class="label-l">{t("settings.color")}</span>
                             <div class="swatches">{ for HUES.map(|h| {
                                 let on = h as f64 == hue;
-                                html! { <button class={if on { "swatch on" } else { "swatch" }} style={format!("--sh:{h}")} onclick={move |_: MouseEvent| set("hue", h)} aria-label={format!("hue {h}")}>if on { {icon("check")} }</button> }
+                                html! { <button class={if on { "swatch on" } else { "swatch" }} style={crate::js::hue("--sh", h as f64)} onclick={move |_: MouseEvent| set("hue", h)} aria-label={format!("hue {h}")}>if on { {icon("check")} }</button> }
                             }) }</div>
                             {slider(0.0, 359.0, 1.0, hue, t("settings.color"), |v| set("hue", v))}
                         </div>
