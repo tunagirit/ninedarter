@@ -103,5 +103,5 @@ Pieces without state are plain functions that return `Html`. Dialogs are `open_d
 
 - Saved data uses the same key and format as the JavaScript version (`ninedarter:v1`).
 - Address and public key of the server are read from `../js/config.js` at build time, so there is one place for them.
-- Both service workers delete caches they do not know. Served from the same origin, the two versions delete each other's offline copy.
+- Served from the same origin, both versions share the saved data. The Rust version leaves the offline copy of the JavaScript version alone, but an update of the JavaScript version deletes that of the Rust version; it comes back with the next visits. When the Rust version replaces the other one for good, let it delete the old caches (`tools/site.mjs`).
 - The Android and desktop builds copy the JavaScript site and read the version from `js/main.js`; they would have to take `app/dist` instead.

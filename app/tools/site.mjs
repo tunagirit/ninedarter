@@ -35,6 +35,8 @@ let sw = read('sw.js');
 const [, version] = sw.match(/const VERSION = 'nd-(v[^']+)'/);
 sw = swap(sw, `'nd-${version}'`, `'nd-rust-${version}-${hash.digest('hex').slice(0, 8)}'`);
 sw = swap(sw, /const SHELL = \[[^\]]*\];/, `const SHELL = ${JSON.stringify(shell, null, 1).replaceAll('"', "'")};`);
+// next to the JavaScript version on the same origin: leave its offline copy alone
+sw = swap(sw, 'k !== VERSION && k !== FLAGS', "k.startsWith('nd-rust-') && k !== VERSION");
 writeFileSync(join(dist, 'sw.js'), sw);
 
 const size = (d) => readdirSync(d, { withFileTypes: true }).reduce((n, e) => n + (e.isDirectory() ? size(join(d, e.name)) : statSync(join(d, e.name)).size), 0);
