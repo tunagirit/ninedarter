@@ -4,3 +4,8 @@ node_modules/
 .claude/
 *.log
 linkedin/
+*.apk
+*.key
+*.pem
+*.jks
+shots/

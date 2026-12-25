@@ -2,7 +2,7 @@
 import { html, render, useState, useEffect } from '../vendor/preact-htm.js';
 import { useStore } from './store.js';
 import { t } from './i18n.js';
-import { Icon, DialogHost, SnackHost } from './ui.js';
+import { Icon, DialogHost, SnackHost, snack } from './ui.js';
 import { Home } from './screens/home.js';
 import { Setup, PlayHub } from './screens/setup.js';
 import { Game } from './screens/game.js';
@@ -15,10 +15,11 @@ import { CameraPage, CamRequests } from './screens/camlink.js';
 import { TrainPage } from './screens/train.js';
 import { OnlinePage, OnlineRequests } from './screens/online.js';
 import { initOnline } from './online/sync.js';
+import { app, findUpdate } from './native.js';
 import { initRemote } from './cam/remote.js';
 import { FriendPage, Messages, Chat, Notifications } from './screens/social.js';
 
-export const VERSION = '1.2.7';
+export const VERSION = '1.2.8';
 
 // PWA install prompt (Chrome/Edge/Android); Settings shows an install button when available
 window.__installPrompt = null;
@@ -71,6 +72,7 @@ async function takeWakeLock() {
 }
 function setKeepAwake(on) {
   wantWake = on;
+  if (app) return app.keepAwake(!!on);
   if (on) takeWakeLock();
   else if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
@@ -103,6 +105,7 @@ function syncThemeColor() {
     let meta = document.querySelector('meta[name=theme-color]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'theme-color'; document.head.appendChild(meta); }
     meta.content = hex;
+    app?.bars(hex);
     document.documentElement.style.backgroundColor = hex; // overscroll/bottom areas match the nav bar
   }, 0);
 }
@@ -158,7 +161,10 @@ initCloud();
 initRemote();
 initOnline();
 
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+// the Android app: say it when a newer version is out (Settings installs it)
+if (app) setTimeout(() => findUpdate().then((u) => { if (u && !location.hash.startsWith('#/game')) snack(t('upd.found', { v: u.version })); }).catch(() => {}), 6000);
+
+if (!app && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // When a new version takes over, reload once so the fresh files are used (not on the very first install).
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;
