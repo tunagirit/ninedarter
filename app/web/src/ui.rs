@@ -81,7 +81,7 @@ pub fn avatar_x(p: &J, size: &str, spin: bool, round: bool) -> Html {
     let hue = p["hue"].num().or_else(|| p["hue"].s().parse().ok()).filter(|h| h.is_finite()).map_or(285.0, |h| h.round().rem_euclid(360.0));
     // small nationality flag at the bottom right
     let country = p["country"].or_no(if me { mine("country", "country") } else { gs["friends"].a().iter().find(|f| f["id"] == p["id"]).map_or(J::Null, |f| f["country"].clone()) });
-    let flag = (!bot && is_country(country.s())).then(|| html! { <img class="av-flag" src={flag_url(country.s())} alt={country.text()} crossorigin="anonymous" loading="lazy" draggable="false" /> });
+    let flag = (!bot && is_country(country.s())).then(|| html! { <img class="av-flag" src={flag_url(country.s())} alt={country.text()} crossorigin="anonymous" loading="lazy" draggable="false" /> }).unwrap_or_default();
     let name = if round { "circle" } else { known_shape(p["shape"].s()) };
     let d = shape_path(name);
     let class = format!("avatar {}{size}{}", if photo.is_some() { "photo " } else { "" }, if spin { " spin" } else { "" });

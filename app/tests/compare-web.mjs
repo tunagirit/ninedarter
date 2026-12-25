@@ -29,7 +29,7 @@ export const snapshot = () => {
     if (n.nodeType !== 1 || ['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'].includes(n.tagName)) return '';
     if (n.classList.contains('cam-src') || n.classList.contains('confetti') || n.classList.contains('snackbar')) return ''; // what the bar says is kept in __calls
     const a = {};
-    for (const { name, value } of n.attributes) a[name] = /^(d|x|y|[xyr][12]|c[xy]|points)$/.test(name) ? value.replace(/-?\d+\.\d+(e-\d+)?/g, (x) => String(+(+x).toFixed(4) || 0)) : /^(url\(#)?w\w+\)?$/.test(value) && (name === 'id' || name === 'clip-path') ? 'wave' : value;
+    for (const { name, value } of n.attributes) a[name] = /^(d|x|y|[xyr][12]|c[xy]|points|transform)$/.test(name) ? value.replace(/-?\d+\.\d+(e-\d+)?/g, (x) => String(+(+x).toFixed(4) || 0)) : /^(url\(#)?w\w+\)?$/.test(value) && (name === 'id' || name === 'clip-path') ? 'wave' : value;
     if ('class' in a) a.class = a.class.trim().split(/\s+/).join(' ');
     for (const k of ['disabled', 'hidden', 'multiple', 'selected', 'playsinline', 'muted', 'autoplay', 'readonly']) if (k in a) a[k] = ''; // on is on, however it is written
     delete a.draggable; // Preact turns "false" into true; the Rust version does what was meant
@@ -43,7 +43,9 @@ export const snapshot = () => {
     return [n.tagName.toLowerCase(), Object.fromEntries(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1))), ...kids.map((k) => (typeof k === 'string' ? k.replace(/\s+/g, ' ').trim() : k)).filter((k) => k !== '')];
   };
   const text = (n, d = 0) => { const p = ' '.repeat(d); if (typeof n === 'string') return [p + JSON.stringify(n)]; const [t, a, ...k] = n; return [`${p}<${t}${Object.entries(a).map(([x, y]) => ` ${x}=${JSON.stringify(y)}`).join('')}>`, ...k.flatMap((c) => text(c, d + 1))]; };
-  return text(walk(document.body));
+  const on = document.activeElement, all = document.querySelectorAll('#app *'), fresh = {};
+  if (window.__fresh) { for (const e of all) if (!e.__old && e.parentElement?.__old && !e.closest('.snackbar,svg')) { const k = e.tagName + '.' + String(e.className).trim().split(/\s+/).sort().join('.'); fresh[k] = (fresh[k] || 0) + 1; } }
+  return [...text(walk(document.body)), 'focus: ' + (/INPUT|TEXTAREA/.test(on?.tagName) ? on.tagName + '.' + on.className : 'none'), ...Object.entries(fresh).sort().map(([k, n]) => `made again: ${k} ${n}`)];
 };
 /** Runs in the page before everything else */
 export const prepare = ({ saved, now }) => {
@@ -84,13 +86,15 @@ async function one(browser, url, c, look, slow) {
     const calls = await page.evaluate(() => window.__calls.map((c) => JSON.stringify(c)));
     await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}canvas,video,.snackbar{visibility:hidden!important}' });
     await page.waitForTimeout(60);
-    shots.push({ name, dom, saved: saved.replace(/-?\d+\.\d{6,}/g, (x) => String(+(+x).toFixed(6))).replace(/"[0-9a-z]{4,14}nn40"/g, '"some-id"').replace(/"localId":"g[0-9a-z]+"/, '"localId":"g"'), calls, png: await page.screenshot() });
+    await page.evaluate(() => { window.__fresh = !!window.__wantFresh; for (const e of document.querySelectorAll('#app *')) e.__old = 1; });
+    shots.push({ name, dom, saved: saved.replace(/-?\d+\.\d{6,}/g, (x) => String(+(+x).toFixed(6))).replace(/"[0-9a-z]{4,14}nn40"/g, '"some-id"').replace(/"(bot-\d+)-\w+nn40"/g, '"$1"').replace(/"localId":"g[0-9a-z]+"/, '"localId":"g"'), calls, png: await page.screenshot() });
   };
   page.on('dialog', (d) => d.dismiss());
   try {
     await page.goto(url + (c.at || ''));
     await page.waitForFunction(() => document.querySelector('#app')?.children.length);
     await page.evaluate(() => document.fonts.ready);
+    if (process.env.FRESH) await page.evaluate(() => { window.__wantFresh = true; });
     if (c.steps) await c.steps(page, see, look); else await see();
   } catch (e) { errors.push(String(e).split('\n').slice(0, 3).join(' ')); if (!shots.length) await see('at the error').catch(() => {}); }
   await ctx.close();

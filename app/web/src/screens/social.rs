@@ -235,7 +235,7 @@ pub fn chat(id: &str) -> Html {
             let mut bubble = |m: &J| {
                 let ms = js::time_of(&m["created_at"]);
                 let day = js::date(ms, "toLocaleDateString", locale(), &jo! { "day": "numeric", "month": "long" });
-                let sep = (day != last_day).then(|| html! { <div class="day-sep">{&day}</div> });
+                let sep = (day != last_day).then(|| html! { <div class="day-sep">{&day}</div> }).unwrap_or_default();
                 last_day = day;
                 let mine = m["sender"] == st["account"]["uid"];
                 html! { <>{sep}<div class={if mine { "bubble mine" } else { "bubble" }}>

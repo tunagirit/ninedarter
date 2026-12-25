@@ -140,7 +140,7 @@ pub fn train_page() -> Html {
                 <div class="train-bar"><div class="row between"><span class="title-s">{t("train.sent")}</span><b>{n.min(MAX_PICTURES)}{" / "}{MAX_PICTURES}</b></div>
                     <div class="train-track"><i style={format!("width:{}%", f64::min(100.0, f64::from(n) / f64::from(MAX_PICTURES) * 100.0))}></i></div>
                     if n >= MAX_PICTURES { <div class="body-s muted">{t("train.full")}</div> }</div>
-            });
+            }).unwrap_or_default();
             let c = cam_state();
             if !c.live {
                 let start = || {

@@ -18,7 +18,7 @@ const srv = createServer(async (q, r) => { // one address for both versions, so 
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${srv.address().port}/ninedarter/`;
 const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server'] });
-const context = async (o = {}) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', ...o }); await c.routeWebSocket(/.*/, () => {}); await c.addInitScript(() => sessionStorage.setItem('nd-splash', '1')); return c; };
+const context = async (o = {}) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', ...o }); await c.routeWebSocket(/.*/, () => {}); await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort()); await c.addInitScript(() => sessionStorage.setItem('nd-splash', '1')); return c; };
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('ninedarter:v1')));
 const drawn = (p) => p.waitForFunction(() => document.querySelector('#app .shell'));
 

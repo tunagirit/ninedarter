@@ -674,7 +674,7 @@ fn x01_game(c: Cx) -> impl Fn() -> Html + 'static {
         let entry = i.entry.get();
         let empty = entry.is_empty();
         let enter_label = |size| if empty { html! { <span class="label-l">{t("game.noScore")}</span> } } else { icon_s("check", size) };
-        let rest = |class: &'static str| i.rest().map(|r| html! { <span {class}>{"→ "}{r}</span> });
+        let rest = |class: &'static str| i.rest().map(|r| html! { <span {class}>{"→ "}{r}</span> }).unwrap_or_default(); // an empty piece, not none: without it the pieces before it would be made anew
         let input = if net_panel.is_some() {
             Html::default()
         } else if bo.is_some() {

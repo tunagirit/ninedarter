@@ -464,7 +464,7 @@ fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
         let good = tip.is_none_or(|k| k == "cam.angleGood");
         let zoom = info.as_ref().and_then(|i| i.zoom.clone()).map(|z| html! {
             <label class="cam-zoom">{icon("zoom_in")}<input type="range" min={z.min.to_string()} max={z.max.to_string()} step={z.step.to_string()} value={w.zoom.get().to_string()} aria-label="Zoom" oninput={typed(move |v| w.set_zoom(v.parse().unwrap_or(1.0)))} /></label>
-        });
+        }).unwrap_or_default();
         html! { <div class="cam-wiz live">
             <div class="cam-stage"><canvas ref={&canvas} class={if fitting { "drag" } else { "" }} onpointerdown={down} onpointermove={drag} onpointerup={up.clone()} onpointercancel={up}></canvas>
                 <canvas ref={&loupe} class="cam-loupe"></canvas>
