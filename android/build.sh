@@ -18,9 +18,9 @@ if [ -n "${TEST:-}" ]; then
   sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' "$W/a/AndroidManifest.xml"; DBG=--debug-mode
 fi
 "$BT/aapt2" compile --dir "$W/a/res" -o "$W/res.zip"
-"$BT/aapt2" link $DBG -I "$JAR" --manifest "$W/a/AndroidManifest.xml" -A "$W/assets" --java "$W/gen" --min-sdk-version 26 --target-sdk-version 35 --version-code $CODE --version-name "$V" -o "$W/app.apk" "$W/res.zip"
+"$BT/aapt2" link $DBG -I "$JAR" --manifest "$W/a/AndroidManifest.xml" -A "$W/assets" --java "$W/gen" --min-sdk-version 21 --target-sdk-version 35 --version-code $CODE --version-name "$V" -o "$W/app.apk" "$W/res.zip"
 javac -nowarn --release 11 -cp "$JAR" -d "$W/cls" $(find "$W/a/src" "$W/gen" -name '*.java')
-"$BT/d8" --release --min-api 26 --lib "$JAR" --output "$W" $(find "$W/cls" -name '*.class')
+"$BT/d8" --release --min-api 21 --lib "$JAR" --output "$W" $(find "$W/cls" -name '*.class')
 (cd "$W" && zip -q app.apk classes.dex)
 "$BT/zipalign" -f 4 "$W/app.apk" "$OUT"
 rm -rf "$W"; echo "$OUT version $V code $CODE $(stat -c %s "$OUT") bytes"

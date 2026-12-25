@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."; mkdir -p shots srv; S=$ANDROID_HOME; export PATH="$S/platform-tools:$S/emulator:$S/cmdline-tools/latest/bin:$PATH"
 BT=$(ls -d "$S"/build-tools/3[5-9].* | grep -v rc | sort -V | tail -1)
 openssl req -x509 -newkey rsa:2048 -nodes -keyout t.key -out t.crt -days 30 -subj /CN=test 2>/dev/null
+[ ! -f android/test/old.sh ] || { bash android/test/old.sh; exit; } # trial on branch apk only
 V=$(sed -n 's/^version = "\(.*\)"/\1/p' app/web/Cargo.toml | head -1)
 TEST=http://10.0.2.2:8000/ bash android/build.sh old.apk; TEST=http://10.0.2.2:8000/ VERSION=9.0.0 bash android/build.sh new.apk
 node android/sign.mjs old.apk old-s.apk t.key t.crt; node android/sign.mjs new.apk srv/ninedarter.apk t.key t.crt

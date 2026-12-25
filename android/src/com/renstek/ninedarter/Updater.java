@@ -26,6 +26,9 @@ class Updater {
 
   Updater(MainActivity x) { a = x; }
 
+  /** Before Android 8 one switch in the settings covers all apps; Android itself asks for it. */
+  private boolean allowed() { return Build.VERSION.SDK_INT < 26 || a.getPackageManager().canRequestPackageInstalls(); }
+
   static MessageDigest sha() throws Exception { return MessageDigest.getInstance("SHA-256"); }
   static String hex(byte[] b) { StringBuilder s = new StringBuilder(); for (byte x : b) s.append(String.format("%02x", x)); return s.toString(); }
   static String version(android.content.Context c) { try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception e) { return ""; } }
@@ -47,7 +50,7 @@ class Updater {
         }
         PackageInfo p = a.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
         if (!hex(d.digest()).equals(sha256) || p == null || !a.getPackageName().equals(p.packageName)) { f.delete(); throw new Exception("wrong file"); }
-        if (a.getPackageManager().canRequestPackageInstalls()) install(f);
+        if (allowed()) install(f);
         else { ready = f; say("allow", 100); a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); }
       } catch (Exception e) { android.util.Log.w("ninedarter", "update", e); say("fail", 0); }
       busy = false;
@@ -58,7 +61,7 @@ class Updater {
   void resume() {
     if (ready == null || busy) return;
     File f = ready; ready = null;
-    if (!a.getPackageManager().canRequestPackageInstalls()) { say("denied", 0); return; }
+    if (!allowed()) { say("denied", 0); return; }
     busy = true; new Thread(() -> { try { install(f); } catch (Exception e) { say("fail", 0); } busy = false; }).start();
   }
 

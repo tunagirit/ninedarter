@@ -46,15 +46,16 @@ public class MainActivity extends Activity {
   private PermissionRequest asking;
   private String saving;
 
+  @SuppressWarnings("deprecation")
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
     now = this;
     files = new Files(this);
     updater = new Updater(this);
     root = new FrameLayout(this);
-    root.setBackgroundColor(getColor(R.color.bg));
+    root.setBackgroundColor(getResources().getColor(R.color.bg));
     web = new WebView(this);
-    web.setBackgroundColor(getColor(R.color.bg));
+    web.setBackgroundColor(getResources().getColor(R.color.bg));
     root.addView(web, new FrameLayout.LayoutParams(-1, -1));
     setContentView(root);
     root.setOnApplyWindowInsetsListener((v, in) -> {
@@ -102,7 +103,7 @@ public class MainActivity extends Activity {
     @Override public void onPermissionRequest(PermissionRequest r) {
       boolean cam = r.getResources().length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r.getResources()[0]);
       if (!cam || !HOST.equals(r.getOrigin().getHost())) { r.deny(); return; } // the app never asks for the microphone
-      if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { r.grant(r.getResources()); return; }
+      if (Build.VERSION.SDK_INT < 23 || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { r.grant(r.getResources()); return; }
       if (asking != null) asking.deny();
       asking = r;
       requestPermissions(new String[] { Manifest.permission.CAMERA }, CAMERA);
@@ -160,7 +161,10 @@ public class MainActivity extends Activity {
       runOnUiThread(() -> {
         root.setBackgroundColor(c); getWindow().setStatusBarColor(c); getWindow().setNavigationBarColor(c);
         View d = getWindow().getDecorView(); int f = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        d.setSystemUiVisibility(Color.luminance(c) > 0.4 ? d.getSystemUiVisibility() | f : d.getSystemUiVisibility() & ~f);
+        boolean light = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c) > 160;
+        if (light && Build.VERSION.SDK_INT < 23) getWindow().setStatusBarColor(0xFF000000); // white signs only
+        if (light && Build.VERSION.SDK_INT < 26) getWindow().setNavigationBarColor(0xFF000000);
+        d.setSystemUiVisibility(light ? d.getSystemUiVisibility() | f : d.getSystemUiVisibility() & ~f);
       });
     }
 
