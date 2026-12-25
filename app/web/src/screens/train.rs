@@ -67,7 +67,7 @@ impl Train {
         if l.is_empty() {
             return;
         }
-        haptic(40);
+        haptics([15, 40, 15]);
         self.now.set(self.now.get() + l.len());
         snack(tv("train.saved", &[("n", &l.len())]));
         learn(l, cam::calibration().map(|c| c.pose), true, true).await;

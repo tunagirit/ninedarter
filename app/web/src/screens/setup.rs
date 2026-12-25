@@ -373,9 +373,9 @@ fn setup_view(kind: &str, akyaka: bool, picker: Option<Picker>) -> Html {
         let who = c.sig(Who { roster, team_mode: big(&kind) && last["teams"].yes(), teams: last["teams"].len().max(2), team_of });
         let o = c.sig(Opts::of(&kind, &last, akyaka));
         let had_scoring = last["scoring"].yes();
-        let change = move |f: &dyn Fn(&mut Who)| {
+        let change = move |ms: u32, f: &dyn Fn(&mut Who)| {
             who.upd(f);
-            haptic(8);
+            haptic(ms);
         };
         move || {
             let (w, q) = (who.get(), o.get());
@@ -399,10 +399,10 @@ fn setup_view(kind: &str, akyaka: bool, picker: Option<Picker>) -> Html {
                             </div>
                             {bot_slider(i)}
                             <div class="ts-btns">
-                                {icon_btn_if(k > 0, "", "chevron_left", t("setup.prevTeam"), move || change(&|w| w.move_team(i, false)))}
-                                {icon_btn_if(pos > 0, "", "keyboard_arrow_up", t("setup.moveUp"), move || change(&|w| w.move_up(i)))}
+                                {icon_btn_if(k > 0, "", "chevron_left", t("setup.prevTeam"), move || change(10, &|w| w.move_team(i, false)))}
+                                {icon_btn_if(pos > 0, "", "keyboard_arrow_up", t("setup.moveUp"), move || change(8, &|w| w.move_up(i)))}
                                 {icon_btn("", "close", t("common.remove"), move || who.upd(|w| { w.pin(); w.roster.remove(i); }))}
-                                {icon_btn_if(k + 1 < w.teams, "", "chevron_right", t("setup.nextTeam"), move || change(&|w| w.move_team(i, true)))}
+                                {icon_btn_if(k + 1 < w.teams, "", "chevron_right", t("setup.nextTeam"), move || change(10, &|w| w.move_team(i, true)))}
                             </div>
                         </div>
                     }
@@ -428,8 +428,8 @@ fn setup_view(kind: &str, akyaka: bool, picker: Option<Picker>) -> Html {
                         </div>
                         if total > 1 {
                             <div class="col-btns">
-                                {icon_btn_if(i > 0, "", "keyboard_arrow_up", t("setup.moveUp"), move || change(&|w| w.roster.swap(i - 1, i)))}
-                                {icon_btn_if(i + 1 < total, "", "keyboard_arrow_down", t("setup.moveDown"), move || change(&|w| w.roster.swap(i, i + 1)))}
+                                {icon_btn_if(i > 0, "", "keyboard_arrow_up", t("setup.moveUp"), move || change(8, &|w| w.roster.swap(i - 1, i)))}
+                                {icon_btn_if(i + 1 < total, "", "keyboard_arrow_down", t("setup.moveDown"), move || change(8, &|w| w.roster.swap(i, i + 1)))}
                             </div>
                         }
                         {icon_btn("", "close", t("common.remove"), move || who.upd(|w| { w.roster.remove(i); }))}

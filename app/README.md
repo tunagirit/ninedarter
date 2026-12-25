@@ -85,5 +85,4 @@ Pieces without state are plain functions that return `Html`. Dialogs are `open_d
 - Saved data uses the same key and format as the JavaScript version (`ninedarter:v1`).
 - Address and public key of the server are read from `../js/config.js` at build time, so there is one place for them.
 - Both service workers delete caches they do not know. Served from the same origin, the two versions delete each other's offline copy.
-- Vibration: two patterns (a dart fell out, training pictures saved) are one single pulse here.
 - The Android and desktop builds copy the JavaScript site and read the version from `js/main.js`; they would have to take `app/dist` instead.

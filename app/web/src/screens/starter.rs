@@ -1,5 +1,6 @@
 //! "Who starts?" before a match: closest to the bull, coin toss, or the order as listed.
 //! Each side is represented by its top player (long-press a player on the bull board to pick another member).
+use crate::js;
 use crate::ui::*;
 use crate::view::*;
 use nd_core::darts::{gauss, r, BOARD_ORDER};
@@ -167,8 +168,9 @@ fn board(marks: impl Fn() -> Vec<Mark> + 'static, on: Rc<dyn Fn(f64, f64)>) -> H
         let to_mm = |e: &PointerEvent| -> Option<(f64, f64)> {
             let svg: web_sys::SvgsvgElement = e.target()?.dyn_into::<web_sys::Element>().ok()?.closest("svg").ok()??.unchecked_into();
             let p = svg.create_svg_point();
-            p.set_x(e.client_x() as f32);
-            p.set_y(e.client_y() as f32);
+            let (x, y) = js::pointer(&e);
+            p.set_x(x as f32);
+            p.set_y(y as f32);
             let p = p.matrix_transform(&svg.get_screen_ctm()?.inverse().ok()?);
             Some((f64::from(p.x()), f64::from(p.y())))
         };

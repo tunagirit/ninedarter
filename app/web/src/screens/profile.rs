@@ -53,7 +53,7 @@ impl Field {
                 <span class="label-l">{t(self.label)}</span>
                 <div class="tf-wrap">
                     if !self.icon.is_empty() { {tf_icon(self.icon)} }
-                    <input class={format!("textfield{}{}", if self.icon.is_empty() { "" } else { " with-icon" }, if bad { " err" } else { "" })} type={if secret && visible { "text" } else { self.kind }} value={v.get()} autocomplete={self.auto}
+                    <input class={format!("textfield{}{}", if self.icon.is_empty() { "" } else { " with-icon" }, if bad { " err" } else { "" })} type={if secret && visible { "text" } else { self.kind }} value={v.get()} autocomplete={Some(self.auto).filter(|a| !a.is_empty())}
                         {oninput} onkeydown={on_enter(enter)} />
                     if secret { <button type="button" class="btn icon-btn tf-eye" onclick={move |_: MouseEvent| show.set(!visible)} aria-label={t("auth.showPw")}>{icon(if visible { "visibility_off" } else { "visibility" })}</button> }
                 </div>
@@ -395,8 +395,7 @@ fn friends() -> Html {
 // ---------- country ----------
 /// Lower case without accents
 fn plain(s: &str) -> String {
-    let l = js::call(&s.into(), "toLocaleLowerCase", &[lang().into()]).ok();
-    let n = l.and_then(|l| js::call(&l, "normalize", &["NFD".into()]).ok()).and_then(|v| v.as_string()).unwrap_or_else(|| s.to_lowercase());
+    let n = String::from(js_sys::JsString::from(s).to_locale_lower_case(Some(lang())).normalize("NFD"));
     n.chars().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).collect()
 }
 /// The country of this device, as far as the browser tells

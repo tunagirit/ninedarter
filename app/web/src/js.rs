@@ -20,6 +20,11 @@ pub fn clock() -> f64 {
     window().performance().map_or_else(now, |p| p.now())
 }
 /// o[k], undefined when there is no such thing
+/// Where the pointer is. client_x() of web-sys cuts off the fraction, which high-resolution screens have.
+pub fn pointer(e: &web_sys::MouseEvent) -> (f64, f64) {
+    let v = |k| get(e, k).as_f64().unwrap_or(0.0);
+    (v("clientX"), v("clientY"))
+}
 pub fn get(o: &JsValue, k: &str) -> JsValue {
     if o.is_null() || o.is_undefined() {
         return JsValue::UNDEFINED;

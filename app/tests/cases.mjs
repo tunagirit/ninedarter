@@ -10,14 +10,15 @@ function walk(seed, steps) {
   return async (p, see) => {
     const rnd = random(seed); await see('start');
     for (let i = 0; i < steps; i++) {
-      const r = rnd(), what = await p.evaluate((r) => {
+      const r = rnd(), what = await p.evaluate(([r, i]) => {
+        window.__seed(i);
         const top = [...document.querySelectorAll('.dialog')].at(-1) || document.querySelector('#app');
         const l = [...top.querySelectorAll('button:not(:disabled), a[href^="#"], input[type=range], input.textfield')].filter((e) => e.getClientRects().length && !e.closest('[aria-hidden=true]'));
         const e = l[Math.floor(r * l.length)]; if (!e) return 'nothing';
         if (e.tagName === 'INPUT') { const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(e, e.type === 'range' ? '120' : '61'); e.dispatchEvent(new InputEvent('input', { bubbles: true })); } else e.click();
         return (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 24);
-      }, r);
-      await p.waitForTimeout(60); await see(`${i + 1} ${what}`);
+      }, [r, i]);
+      await p.waitForTimeout(p.waits || 60); await see(`${i + 1} ${what}`);
     }
   };
 }
@@ -62,10 +63,10 @@ export const CASES = [
   { name: 'chat', data: acc, at: '#/messages/' + FRIEND, steps: async (p, see) => { await see(); await p.fill('textarea', 'Merhaba'); await see('typed'); } },
   { name: 'notifications', data: acc, at: '#/notifications' },
   // ---- games: the same random buttons in both versions ----
-  ...configs().flatMap(([type, config], i) => [0, 5].map((n) => ({ name: `game ${type} ${i} from ${n}`, data: full({ active: running(type, config, n) }), at: '#/game', steps: walk(100 * i + n, 22) }))),
+  ...configs().flatMap(([type, config], i) => (config.players.some((p) => p.bot) ? [] : [0, 5]).map((n) => ({ name: `game ${type} ${i} from ${n}`, data: full({ active: running(type, config, n) }), at: '#/game', steps: walk(100 * i + n, 22) }))),
   { name: 'game darts input', data: full({ active: running('x01', x01([ME, ada]), 4), settings: { inputMode: 'darts' } }), at: '#/game', steps: walk(7, 30) },
   { name: 'game keyboard input', data: full({ active: running('x01', x01([ME, ada]), 4), settings: { inputMode: 'keyboard' } }), at: '#/game', steps: async (p, see) => { await see(); for (const v of ['60', '181', '45', '100']) { await p.keyboard.type(v); await see(v); await p.keyboard.press('Enter'); await see(v + ' sent'); } } },
-  { name: 'game bot x01', data: full({ active: running('x01', x01([BOT(9), BOT(4)], { start: 301, legsToWin: 1, legsN: 1 }), 0), settings: { botSpeed: 300 } }), at: '#/game', steps: async (p, see) => { await p.waitForFunction(() => location.hash.startsWith('#/result') || JSON.parse(localStorage.getItem('ninedarter:v1')).matches[0]?.id === 'run', null, { timeout: 60000 }); await p.waitForTimeout(1500); await see('end'); } },
+  { name: 'game bot x01', data: full({ active: running('x01', x01([BOT(9), BOT(4)], { start: 301, legsToWin: 1, legsN: 1 }), 0), settings: { botSpeed: 300 } }), at: '#/game', steps: async (p, see) => { await p.waitForFunction(() => location.hash.startsWith('#/result') || JSON.parse(localStorage.getItem('ninedarter:v1')).matches[0]?.id === 'run', null, { timeout: 60000 }); await p.waitForTimeout(1500); await p.evaluate(() => { document.body.replaceChildren(); localStorage.setItem('ninedarter:v1', '{}'); window.__calls = []; }); await see('end'); } }, // the bots throw other darts (compare.mjs looks at them), so only: they play to the end
   // ---- after a match ----
   ...configs().map(([type], i) => ({ name: `result ${type} ${i}`, data: full(), at: '#/result/m' + i })),
   { name: 'result unknown', data: full(), at: '#/result/x' },

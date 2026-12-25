@@ -234,13 +234,13 @@ pub fn Slider(p: &SliderProps) -> Html {
     let down = with!(drag, value_at, emit, capture; move |e: PointerEvent| {
         let mouse = e.pointer_type() == "mouse";
         if mouse && e.button() != 0 { return; }
-        let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
+        let (x, y) = js::pointer(&e);
         drag.replace(Some(Drag { id: e.pointer_id(), x, y, active: mouse, last: 0.0 }));
         if mouse { capture(e.pointer_id()); emit(value_at(x)); }
         e.prevent_default();
     });
     let moved = with!(drag, value_at, emit; move |e: PointerEvent| {
-        let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
+        let (x, y) = js::pointer(&e);
         {
             let mut q = drag.borrow_mut();
             let Some(d) = q.as_mut().filter(|d| d.id == e.pointer_id()) else { return };
@@ -258,7 +258,7 @@ pub fn Slider(p: &SliderProps) -> Html {
     let up = with!(drag, stop, on; Rc::new(move |e: PointerEvent, only_drag: bool| {
         if !drag.borrow().as_ref().is_some_and(|d| d.id == e.pointer_id() && (d.active || !only_drag)) { return; }
         // a tap (no drag) jumps to the tapped position
-        if let Some(d) = stop() { on(value_at(if d.active { f64::from(e.client_x()) } else { d.x })); }
+        if let Some(d) = stop() { on(value_at(if d.active { js::pointer(&e).0 } else { d.x })); }
     }));
     let input = with!(drag, on; move |e: InputEvent| if drag.borrow().is_none() { on(e.target_unchecked_into::<HtmlInputElement>().value_as_number()) });
     html! {
@@ -302,6 +302,12 @@ pub fn empty_state(ic: &str, title: &str, text: &str, more: Html) -> Html {
 }
 
 // ---------- haptics ----------
+/// on, off, on ... in milliseconds
+pub fn haptics(ms: [i32; 3]) {
+    if state::setting("vibrate").yes() {
+        let _ = js::call(&js::navigator_object(), "vibrate", &[js::from_j(&J::from(ms))]);
+    }
+}
 pub fn haptic(ms: u32) {
     if state::setting("vibrate").yes() {
         let _ = js::call(&js::navigator_object(), "vibrate", &[ms.into()]);

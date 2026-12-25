@@ -27,12 +27,13 @@ export const snapshot = () => {
   const walk = (n) => {
     if (n.nodeType === 3) return n.data.replace(/\s+/g, ' ');
     if (n.nodeType !== 1 || ['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT'].includes(n.tagName)) return '';
-    if (n.classList.contains('cam-src') || n.classList.contains('confetti')) return '';
+    if (n.classList.contains('cam-src') || n.classList.contains('confetti') || n.classList.contains('snackbar')) return ''; // what the bar says is kept in __calls
     const a = {};
-    for (const { name, value } of n.attributes) a[name] = value;
+    for (const { name, value } of n.attributes) a[name] = /^(d|x|y|[xyr][12]|c[xy]|points)$/.test(name) ? value.replace(/-?\d+\.\d+(e-\d+)?/g, (x) => String(+(+x).toFixed(4) || 0)) : /^(url\(#)?w\w+\)?$/.test(value) && (name === 'id' || name === 'clip-path') ? 'wave' : value;
     if ('class' in a) a.class = a.class.trim().split(/\s+/).join(' ');
     for (const k of ['disabled', 'hidden', 'multiple', 'selected', 'playsinline', 'muted', 'autoplay', 'readonly']) if (k in a) a[k] = ''; // on is on, however it is written
     delete a.draggable; // Preact turns "false" into true; the Rust version does what was meant
+    if (a.role === '') delete a.role;
     if ('style' in a) a.style = n.style.cssText;
     for (const k of ['class', 'style']) if (!a[k]) delete a[k];
     if ('value' in n && n.tagName !== 'BUTTON' && n.tagName !== 'LI') a.value = String(n.value);
@@ -48,10 +49,11 @@ export const snapshot = () => {
 export const prepare = ({ saved, now }) => {
   sessionStorage.setItem('nd-splash', '1');
   if (saved && !sessionStorage.getItem('nd-test')) { localStorage.setItem('ninedarter:v1', saved); sessionStorage.setItem('nd-test', '1'); }
-  let seed = 42; Math.random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  let seed = 42; window.__seed = (n) => { seed = n; }; Math.random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const D = Date, t0 = D.now(); window.__shift = 0;
   window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(Date.now()); } static now() { return Math.floor((now + window.__shift + (D.now() - t0) * 0) / 1); } };
   window.__calls = [];
+  new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) { const b = n.nodeType === 1 && (n.matches('.snackbar') ? n : n.querySelector('.snackbar')); if (b) window.__calls.push(['snack', b.textContent.trim()]); } }).observe(document, { childList: true, subtree: true });
   window.speechSynthesis && (window.speechSynthesis.speak = (u) => window.__calls.push(['speak', u.text, u.lang]));
   navigator.vibrate = (n) => { window.__calls.push(['vibrate', n]); return true; };
 };
@@ -65,7 +67,7 @@ for (const size of ['phone', 'desktop']) for (const theme of ['light', 'dark']) 
 const looks = args.includes('--all') ? LOOKS : [LOOKS[0], LOOKS[7]];
 const SIZE = { phone: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } };
 
-async function one(browser, url, c, look) {
+async function one(browser, url, c, look, slow) {
   const ctx = await browser.newContext({ viewport: SIZE[look.size], hasTouch: look.size === 'phone', isMobile: look.size === 'phone', locale: look.lang === 'tr' ? 'tr-TR' : 'en-GB', timezoneId: 'Europe/Istanbul', serviceWorkers: 'block', reducedMotion: 'reduce', permissions: [] });
   await block(ctx);
   const saved = typeof c.data === 'function' ? c.data(look) : c.data;
@@ -73,15 +75,16 @@ async function one(browser, url, c, look) {
   const page = await ctx.newPage(), errors = [], shots = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED/.test(m.text())) errors.push(m.text()); if (/fault/.test(m.text())) errors.push(m.text()); });
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(6000); page.waits = slow ? 1000 : 60;
   const see = async (name = '') => {
     await page.waitForTimeout(120);
-    const dom = await page.evaluate(snapshot);
+    let dom = await page.evaluate(snapshot);
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(100); const d = await page.evaluate(snapshot), same = d.join() === dom.join(); dom = d; if (same) break; } // until nothing moves
     const saved = await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('ninedarter:v1')); return JSON.stringify(s, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v)); });
     const calls = await page.evaluate(() => window.__calls.map((c) => JSON.stringify(c)));
-    await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
+    await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}canvas,video,.snackbar{visibility:hidden!important}' });
     await page.waitForTimeout(60);
-    shots.push({ name, dom, saved, calls, png: await page.screenshot() });
+    shots.push({ name, dom, saved: saved.replace(/-?\d+\.\d{6,}/g, (x) => String(+(+x).toFixed(6))).replace(/"[0-9a-z]{4,14}nn40"/g, '"some-id"').replace(/"localId":"g[0-9a-z]+"/, '"localId":"g"'), calls, png: await page.screenshot() });
   };
   page.on('dialog', (d) => d.dismiss());
   try {
@@ -119,18 +122,23 @@ if (import.meta.main) {
   const work = async () => {
     for (let job; (job = jobs.shift());) {
       const [c, look] = job, name = `${c.name} · ${look.size} ${look.theme} ${look.lang}`;
-      const [a, b] = await Promise.all([one(browser, js.url, c, look), one(browser, rust.url, c, look)]), say = [];
-      if (a.errors.length) say.push(...a.errors.map((e) => 'JS: ' + e.slice(0, 300)));
-      if (b.errors.length) say.push(...b.errors.map((e) => 'Rust: ' + e.slice(0, 300)));
-      if (a.shots.length !== b.shots.length) say.push(`${a.shots.length} / ${b.shots.length} pictures`);
+      let say = [];
+      for (const slow of [false, true]) { // a difference counts when it is still there with time between the steps
+      const [a, b] = await Promise.all([one(browser, js.url, c, look, slow), one(browser, rust.url, c, look, slow)]), found = [];
+      if (a.errors.length) found.push(...a.errors.map((e) => 'JS: ' + e.slice(0, 300)));
+      if (b.errors.length) found.push(...b.errors.map((e) => 'Rust: ' + e.slice(0, 300)));
+      if (a.shots.length !== b.shots.length) found.push(`${a.shots.length} / ${b.shots.length} pictures`);
       for (const [i, x] of a.shots.entries()) {
-        const y = b.shots[i]; if (!y || (say.length && !args.includes('--rest'))) break;
-        const d = lines(x.dom, y.dom); if (d.length) say.push(`[${x.name}]`, ...d);
-        if (x.saved !== y.saved) { let k = 0; while (x.saved[k] === y.saved[k]) k++; say.push(`[${x.name}] saved: …${x.saved.slice(Math.max(0, k - 90), k + 90)}`, `     … ${y.saved.slice(Math.max(0, k - 90), k + 90)}`); }
-        if (x.calls.join() !== y.calls.join()) say.push(`[${x.name}] calls:`, ...lines(x.calls, y.calls));
+        const y = b.shots[i]; if (!y || (found.length && !args.includes('--rest'))) break;
+        if (x.name !== y.name) { found.push(`pressed [${x.name}] and [${y.name}]`); break; }
+        const d = lines(x.dom, y.dom); if (d.length) found.push(`[${x.name}]`, ...d);
+        if (x.saved !== y.saved) { let k = 0; while (x.saved[k] === y.saved[k]) k++; found.push(`[${x.name}] saved: …${x.saved.slice(Math.max(0, k - 90), k + 90)}`, `     … ${y.saved.slice(Math.max(0, k - 90), k + 90)}`); }
+        if (x.calls.join() !== y.calls.join()) found.push(`[${x.name}] calls:`, ...lines(x.calls, y.calls));
         const p = await pixels(judge, x.png, y.png); worst = Math.max(worst, p);
-        if (p > 0.0005) say.push(`[${x.name}] ${(p * 100).toFixed(2)}% of the picture`);
+        if (p > 0.0005) found.push(`[${x.name}] ${(p * 100).toFixed(2)}% of the picture`);
         if (args.includes('--shots') || p > 0.0005 || d.length) { const f = join(out, `${name} ${x.name}`.replace(/[^\w-]+/g, '-')); await writeFile(f + '-js.png', x.png); await writeFile(f + '-rust.png', y.png); }
+      }
+      say = found; if (!say.length) break;
       }
       if (say.length) { bad++; console.log(`✗ ${name}\n   ${say.join('\n   ').replace(/apikey=[^&\s'"]+/g, 'apikey=…')}`); } else good++;
     }

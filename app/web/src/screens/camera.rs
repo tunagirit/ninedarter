@@ -115,7 +115,8 @@ pub fn live_view(c: Cx, r: &NodeRef, ms: i32, more: impl Fn(&G, f64, f64) + 'sta
 const SPAN: f64 = 215.0;
 fn at_pointer(c: &HtmlCanvasElement, e: &PointerEvent) -> (P, P) {
     let b = c.get_bounding_client_rect();
-    ((f64::from(e.client_x()) - b.left(), f64::from(e.client_y()) - b.top()), (b.width(), b.height()))
+    let (x, y) = js::pointer(e);
+    ((x - b.left(), y - b.top()), (b.width(), b.height()))
 }
 fn far(a: P, b: P) -> f64 {
     (a.0 - b.0).hypot(a.1 - b.1)
@@ -800,7 +801,7 @@ impl Cam {
     /// It fell out before it was pulled: the dart is thrown, but it does not score.
     fn drop_out(&self, id: i64) {
         let Some(i) = self.at(id).filter(|_| !self.skip()) else { return };
-        haptic(60);
+        haptics([20, 60, 20]);
         snack(tv("cam.fellMsg", &[("n", &label_of(&self.darts()[i]))]));
         self.shots.upd(|l| {
             let h0 = l[i].l.h0;
