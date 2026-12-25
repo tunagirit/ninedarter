@@ -24,4 +24,11 @@ adb shell settings put global window_animation_scale 0; adb shell settings put g
 adb install old-s.apk; adb logcat -c
 R=0; WANT=$V node android/test/phone.mjs || R=$?
 adb logcat -d | grep -E "ninedarter|chromium|AndroidRuntime" | tail -150 > shots/log.txt || true
+# the published APK of this version, when there is one: signed with the project's key, installs and starts
+if curl -fsSL -o pub.apk "https://github.com/tunagirit/ninedarter/releases/download/v$V/ninedarter.apk"; then
+  "$BT/apksigner" verify --print-certs pub.apk | grep -q 5b25a7331ef76b9b77f0244140a75c993648c1da0fb4a616844ebc0b899dc7c6 && echo "ok   published: signature" || { echo "FAIL published: signature"; R=1; }
+  adb shell svc wifi enable; adb uninstall com.renstek.ninedarter >/dev/null; adb install pub.apk; adb shell am start -W -n com.renstek.ninedarter/.MainActivity >/dev/null; sleep 12
+  adb exec-out screencap -p > shots/published.png
+  adb shell pidof com.renstek.ninedarter >/dev/null && adb shell dumpsys package com.renstek.ninedarter | grep -q "versionName=$V" && echo "ok   published: runs" || { echo "FAIL published: runs"; R=1; }
+else echo "not published yet"; fi
 exit $R
