@@ -1,0 +1,32 @@
+name: Android
+
+on:
+  push:
+    branches: [main, apk]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: APK (unsigned)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ls $ANDROID_HOME/platforms $ANDROID_HOME/build-tools && bash android/build.sh ninedarter-unsigned.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: ninedarter-unsigned, path: ninedarter-unsigned.apk }
+
+  phone:
+    name: Try it on an emulated phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: bash android/test/phone.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: phone, path: shots }
