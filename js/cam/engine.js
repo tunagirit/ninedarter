@@ -1,8 +1,7 @@
 // v1.2.3 camera scoring — camera stream, frame loop and shared state. All pictures are processed on this device.
 import { useState, useEffect } from '../../vendor/preact-htm.js';
 import { getState, update } from '../store.js';
-import { Tracker, buildMap, cameraPose, fromCorners, snapCorners, scoreCorners, findBoard, validCorners, warp, project, EXT, SIZE } from './vision.js';
-import { findBend } from './bend.js';
+import { ready, findBend, Tracker, buildMap, cameraPose, fromCorners, snapCorners, scoreCorners, findBoard, validCorners, warp, project, EXT, SIZE } from './vision.js';
 import { learnedH0 } from './samples.js';
 
 export const camSupported = () => !!navigator.mediaDevices?.getUserMedia;
@@ -45,6 +44,8 @@ export async function openCamera(deviceId) {
 async function openStream(deviceId) {
   const my = ++session;
   closeStream();
+  await ready();
+  if (my !== session) return null;
   const base = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
   const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...base, ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } }) } });
   if (my !== session) { s.getTracks().forEach((t) => t.stop()); return null; } // closed or switched while the permission dialog was open

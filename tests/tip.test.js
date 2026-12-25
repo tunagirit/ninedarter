@@ -2,8 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as V from '../js/cam/vision.js';
-import { findBend, bendAt } from '../js/cam/bend.js';
+const findBend = V.findBend, bendAt = (c, x, y) => { const u = x / 170, v = y / 170, b = [1, v, v * v, v ** 3, u, u * v, u * v * v, u * u, u * u * v, u ** 3]; return [0, 10].map((k) => b.reduce((a, q, i) => a + q * c[k + i], 0)); };
 import { top, anything } from './shadow-sim.js';
+import fs from 'node:fs';
+await V.ready(fs.readFileSync(new URL('../js/cam/vision.wasm', import.meta.url)));
 
 test('hiç görülmemiş atışlar: uç doğru yerde ve "eminim" dediğinde haklı', () => {
   let all = 0, near = 0, far = 0, sure = 0, wrong = 0; // v1.2.4: about 70 % within 4 mm, 17 % more than 8 mm off

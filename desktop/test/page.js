@@ -15,6 +15,8 @@ window === top && addEventListener('load', async () => {
       if (navigator.mediaDevices?.getUserMedia) await Promise.race([navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return say('note camera opened'); }, (e) => say('note camera ' + e.name)), wait(5000).then(() => say('note camera asks'))]);
       const c = await (await fetch('/js/config.js')).text(), of = (k) => c.match(new RegExp(k + "\\s*=\\s*['\"]([^'\"]+)"))[1]; // import() finds nothing from here in WebKit
       check('server answers', (await fetch(of('SUPABASE_URL') + '/auth/v1/health', { headers: { apikey: of('SUPABASE_ANON_KEY') } })).status === 200);
+      const m = document.createElement('script'); m.type = 'module'; m.textContent = "import * as v from '/js/cam/vision.js'; await v.ready(); window.RUST = v.makeRef(new Uint8ClampedArray(v.SIZE * v.SIZE * 3).fill(9)).lo[5]"; document.head.append(m);
+      check('camera maths (Rust)', await until(() => window.RUST === 9, 10));
       check('only links are opened', await call('open', { url: 'file:///etc/passwd' }).then(() => false, () => true));
       await call('keep_awake', { on: true }).then(() => say('ok   screen can be kept on'), (e) => say('note keep awake: ' + e)); await call('keep_awake', { on: false });
       localStorage.setItem('test-keep', 'yes');

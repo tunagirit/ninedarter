@@ -36,6 +36,7 @@ check('app is drawn', await ev(`return document.querySelector('#app').children.l
 check('version', (await ev('return NDApp.version()')) === process.env.WANT);
 check('icon font', await ev(`await document.fonts.ready;return document.fonts.check('24px "Material Symbols Rounded"')&&[...document.fonts].some(f=>f.family.includes('Material')&&f.status==='loaded')`));
 check('server answers', (await ev(`const c=await import('/ninedarter/js/config.js');return (await fetch(c.SUPABASE_URL+'/auth/v1/health',{headers:{apikey:c.SUPABASE_ANON_KEY}})).status`)) === 200);
+check('camera maths (Rust)', (await ev(`const v=await import('/ninedarter/js/cam/vision.js');await v.ready();return v.makeRef(new Uint8ClampedArray(v.SIZE*v.SIZE*3).fill(9)).lo[5]`)) === 9);
 check('voices', (await until(() => ev('return JSON.parse(NDApp.voices()).length'), 30)) > 0, await ev(`return [...new Set(JSON.parse(NDApp.voices()).map(v=>v.lang))].filter(l=>/^(tr|en)/.test(l)).join()`));
 await ev(`NDApp.speak('180','tr-TR','');return 1`);
 

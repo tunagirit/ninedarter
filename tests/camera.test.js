@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import * as V from '../js/cam/vision.js';
 import { segmentAt, dartLabel } from '../js/darts.js';
 import { camera, render } from './board-sim.js';
+import fs from 'node:fs';
+await V.ready(fs.readFileSync(new URL('../js/cam/vision.wasm', import.meta.url)));
 
 const W = 1280, H = 720;
 const cam = camera({ pos: [470, -160, 760], w: W, h: H, roll: 0.04 });

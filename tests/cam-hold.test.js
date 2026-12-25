@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Tracker } from '../js/cam/vision.js';
+import { Tracker, ready } from '../js/cam/vision.js';
 import { top, scene } from './shadow-sim.js';
+import fs from 'node:fs';
+await ready(fs.readFileSync(new URL('../js/cam/vision.wasm', import.meta.url)));
 
 // v1.2.7: a dart next to a wire is hard to read, so the camera looks at it a little longer
 const cam = [-450, 500, 1100], sc = scene(5, 'one', cam);

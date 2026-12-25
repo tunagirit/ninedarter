@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import * as V from '../js/cam/vision.js';
 import { segmentAt } from '../js/darts.js';
 import { top, scene, varied, falling } from './shadow-sim.js';
+import fs from 'node:fs';
+await V.ready(fs.readFileSync(new URL('../js/cam/vision.wasm', import.meta.url)));
 
 // ---------- v1.2.2: sert ışık, gölgeler, hızlı toplama, çarpılan kamera ----------
 const EYES = [[-868, -742, 1921], [907, -404, 1680], [-400, -600, 1200], [600, -100, 900]];
