@@ -10,10 +10,16 @@ node android/sign.mjs old.apk old-s.apk t.key t.crt; node android/sign.mjs new.a
 "$BT/apksigner" verify --verbose --print-certs srv/ninedarter.apk; "$BT/aapt2" dump badging old-s.apk | grep -E "^package|sdkVersion|targetSdk|uses-permission|label="
 (cd srv && python3 -m http.server 8000 >/dev/null 2>&1) &
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
 IMG="system-images;android-35;google_apis;x86_64"; sdkmanager --install emulator "$IMG" < /dev/null >/dev/null
 echo no | avdmanager create avd -n p -k "$IMG" -d pixel_6 >/dev/null
-emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated -memory 4096 >emu.log 2>&1 &
-timeout 420 adb wait-for-device; timeout 420 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 3; done'
+emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back emulated -memory 4096 >shots/emu.txt 2>&1 &
+EMU=$!
+for i in $(seq 140); do
+  kill -0 $EMU 2>/dev/null || { echo "the emulator stopped"; tail -30 shots/emu.txt; exit 1; }
+  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3
+done
+[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -30 shots/emu.txt; exit 1; }
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0
 adb install old-s.apk; adb logcat -c
 R=0; WANT=$V node android/test/phone.mjs || R=$?
