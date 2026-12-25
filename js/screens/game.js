@@ -9,6 +9,7 @@ import { atc as ATC, bobs as BOBS, checkout as CK, c121 as C121, doubles as DBL,
 import { sideName, isTeamGame } from '../teams.js';
 import { isValidVisitScore, minCheckoutDarts, checkoutRoute, evaluateDarts, dartLabel, isOneDartFinish } from '../darts.js';
 import { callScore, callRequire, speak } from '../voice.js';
+import { inApp } from '../native.js';
 import { modeName } from './common.js';
 import { StatsTable } from './statstable.js';
 import { CamButton, leaveGame, useCamera } from './camera.js';
@@ -91,7 +92,7 @@ function gameSettingsDialog(a, menu) {
           <${Seg} value=${s.cricketInput === 'board' ? 'board' : 'darts'} onChange=${(v) => set('cricketInput', v)} options=${[{ value: 'darts', label: t('gs.inputPad') }, { value: 'board', label: t('gs.inputBoard') }]} /></div>`}
         <div class="list">
           ${row('vibration', t('settings.vibrate'), null, html`<${Switch} checked=${s.vibrate} onChange=${(v) => set('vibrate', v)} label=${t('settings.vibrate')} />`)}
-          ${row('light_mode', t('gs.keepAwake'), t('wakeLock' in navigator ? 'gs.keepAwakeSub' : 'gs.keepAwakeNo'), html`<${Switch} checked=${s.keepAwake !== false} onChange=${(v) => set('keepAwake', v)} label=${t('gs.keepAwake')} />`)}
+          ${row('light_mode', t('gs.keepAwake'), t(inApp || 'wakeLock' in navigator ? 'gs.keepAwakeSub' : 'gs.keepAwakeNo'), html`<${Switch} checked=${s.keepAwake !== false} onChange=${(v) => set('keepAwake', v)} label=${t('gs.keepAwake')} />`)}
           ${menu.kind === 'x01' && row('lightbulb', t('settings.hints'), t('settings.hintsSub'), html`<${Switch} checked=${s.hints} onChange=${(v) => set('hints', v)} label=${t('settings.hints')} />`)}
           ${menu.kind === 'x01' && row('ads_click', t('settings.askDoubles'), t('settings.askDoublesSub'), html`<${Switch} checked=${s.askDoubles} onChange=${(v) => set('askDoubles', v)} label=${t('settings.askDoubles')} />`)}
         </div>

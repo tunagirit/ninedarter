@@ -9,3 +9,8 @@ linkedin/
 *.pem
 *.jks
 shots/
+desktop/web/
+desktop/icons/
+desktop/target/
+desktop/gen/
+out/

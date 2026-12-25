@@ -1,6 +1,6 @@
 // Score caller using the Web Speech API.
 import { getState } from './store.js';
-import { app } from './native.js';
+import { app, desk } from './native.js';
 
 const EN_NUM = (n) => {
   if (n === 180) return 'One hundred and eighty!';
@@ -31,6 +31,7 @@ export function speak(text) {
   const st = getState().settings;
   if (level(st) === 'off') return;
   if (app) { const v = st.callerVoice && availableVoices(st.lang).some((x) => x.name === st.callerVoice) ? st.callerVoice : ''; return app.speak(String(text), st.lang === 'tr' ? 'tr-TR' : 'en-GB', v); }
+  if (desk?.os === 'linux') { desk.call('speak', { words: String(text), lang: st.lang }).catch(() => {}); return; } // the web view there has no voice
   if (!('speechSynthesis' in window)) return;
   try {
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel(); // only stop our own previous call

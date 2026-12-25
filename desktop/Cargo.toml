@@ -1,0 +1,27 @@
+[package]
+name = "ninedarter"
+version = "0.0.0" # the real version comes from js/main.js (build.sh)
+edition = "2021"
+publish = false
+
+[features]
+selftest = [] # CI only: the app checks itself and reports to a file
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+tauri = "2.13"
+tauri-plugin-updater = "2.14"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+keepawake = "0.6"
+serde_json = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk = { version = "3", features = ["v2_38"] }
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

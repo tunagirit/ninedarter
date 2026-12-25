@@ -15,11 +15,11 @@ import { CameraPage, CamRequests } from './screens/camlink.js';
 import { TrainPage } from './screens/train.js';
 import { OnlinePage, OnlineRequests } from './screens/online.js';
 import { initOnline } from './online/sync.js';
-import { app, findUpdate } from './native.js';
+import { app, desk, inApp, findUpdate } from './native.js';
 import { initRemote } from './cam/remote.js';
 import { FriendPage, Messages, Chat, Notifications } from './screens/social.js';
 
-export const VERSION = '1.2.8';
+export const VERSION = '1.2.9';
 
 // PWA install prompt (Chrome/Edge/Android); Settings shows an install button when available
 window.__installPrompt = null;
@@ -73,6 +73,7 @@ async function takeWakeLock() {
 function setKeepAwake(on) {
   wantWake = on;
   if (app) return app.keepAwake(!!on);
+  if (desk) { desk.call('keep_awake', { on: !!on }).catch(() => {}); return; }
   if (on) takeWakeLock();
   else if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
 }
@@ -161,10 +162,10 @@ initCloud();
 initRemote();
 initOnline();
 
-// the Android app: say it when a newer version is out (Settings installs it)
-if (app) setTimeout(() => findUpdate().then((u) => { if (u && !location.hash.startsWith('#/game')) snack(t('upd.found', { v: u.version })); }).catch(() => {}), 6000);
+// the Android and desktop apps: say it when a newer version is out (Settings installs it)
+if (inApp) setTimeout(() => findUpdate().then((u) => { if (u && !location.hash.startsWith('#/game')) snack(t('upd.found', { v: u.version })); }).catch(() => {}), 6000);
 
-if (!app && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
+if (!inApp && 'serviceWorker' in navigator && location.protocol.startsWith('http')) {
   // When a new version takes over, reload once so the fresh files are used (not on the very first install).
   const hadController = !!navigator.serviceWorker.controller;
   let reloaded = false;

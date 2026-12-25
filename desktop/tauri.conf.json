@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ninedarter",
+  "version": "0.0.0",
+  "identifier": "com.renstek.ninedarter",
+  "build": { "frontendDist": "./web" },
+  "app": { "windows": [], "security": { "csp": null, "capabilities": [] } },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "Renstek",
+    "copyright": "Renstek",
+    "category": "SportsGame",
+    "shortDescription": "Darts scorer",
+    "longDescription": "ninedarter keeps score for your darts: X01, Cricket, training games, bots, online play and stats.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "windows": { "nsis": { "installMode": "currentUser", "languages": ["English", "Turkish"], "displayLanguageSelector": false } },
+    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-", "hardenedRuntime": false },
+    "linux": { "appimage": { "bundleMediaFramework": true } }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXkKUldTSHA1Z1FOUXpndjJWU24rREVZK2hvZzVUZmExbG4rMi9BRTVzU1paRGFYeFdsdURlQnhqbGwK",
+      "endpoints": ["https://github.com/tunagirit/ninedarter/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": { "installMode": "passive" }
+    }
+  }
+}

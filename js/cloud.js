@@ -2,11 +2,12 @@
 // avatar upload, match sync and friends. Everything degrades gracefully when not configured/offline.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 import { getState, update } from './store.js';
+import { desk } from './native.js';
 
 export const cloudEnabled = () => !!(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const isUuid = (s) => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 export const USERNAME_RE = /^[A-Za-z0-9_.]{3,20}$/;
-const SITE = () => location.origin + location.pathname;
+const SITE = () => (desk ? 'https://tunagirit.github.io/ninedarter/' : location.origin + location.pathname);
 
 let client = null, loading = null;
 function loadScript(src) {

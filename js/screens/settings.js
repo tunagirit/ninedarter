@@ -6,7 +6,7 @@ import { availableVoices, speak } from '../voice.js';
 import { go } from '../match.js';
 import { TopBar } from './common.js';
 import { OfflinePlayers } from './players.js';
-import { app, onApp, findUpdate, APK_URL } from '../native.js';
+import { app, desk, inApp, appVersion, onApp, findUpdate, startUpdate, saveFile, APK_URL, deskFile } from '../native.js';
 import { deleteSamples } from '../cam/samples.js';
 
 const HUES = [50, 25, 350, 320, 285, 250, 220, 180, 150, 95];
@@ -15,7 +15,7 @@ const Row = ({ icon, title, sub, children }) => html`<div class="setting">
   <${Icon} n=${icon} /><div class="grow"><div class="title-s">${title}</div>${sub && html`<div class="body-s muted">${sub}</div>`}</div>${children}
 </div>`;
 
-/** v1.2.8, Android app only: look for a newer version, load it and install it. */
+/** In the Android and desktop apps: look for a newer version, load it and install it. */
 function UpdateCard() {
   const [s, set] = useState({ at: 'idle' });
   const check = async (quiet) => {
@@ -24,11 +24,11 @@ function UpdateCard() {
   };
   useEffect(() => { check(true); return onApp((e) => { if (e.type === 'update') set((x) => ({ ...x, at: e.state, pct: e.pct })); }); }, []);
   const busy = ['check', 'load', 'install', 'allow'].includes(s.at), again = s.u && ['new', 'fail', 'denied'].includes(s.at);
-  const sub = s.at === 'new' ? t('upd.new', { v: s.u.version, mb: (s.u.size / 1048576).toFixed(1) }) : s.at === 'load' ? t('upd.load', { p: s.pct || 0 }) : s.at === 'idle' ? 'v' + app.version() : t('upd.' + (s.at === 'check' ? 'checking' : s.at));
+  const sub = s.at === 'new' ? t('upd.new', { v: s.u.version }) + (s.u.size ? ` (${(s.u.size / 1048576).toFixed(1)} MB)` : '') : s.at === 'load' ? t('upd.load', { p: s.pct || 0 }) : s.at === 'idle' ? 'v' + appVersion() : t('upd.' + (s.at === 'check' ? 'checking' : s.at === 'install' && desk ? 'installPc' : s.at));
   return html`<div class="card primary row install-card">
     <${Icon} n=${s.at === 'latest' ? 'check_circle' : 'system_update'} size=${32} />
     <div class="grow"><div class="title-m">${t('upd.title')}</div><div class="body-s" aria-live="polite">${sub}</div></div>
-    <${Btn} kind="filled" icon=${again ? 'download' : 'refresh'} disabled=${busy} onClick=${() => { if (!again) return check(); set((x) => ({ ...x, at: 'load', pct: 0 })); app.update(s.u.url, s.u.sha); }}>${t(again ? 'upd.get' : 'upd.check')}<//>
+    <${Btn} kind="filled" icon=${again ? 'download' : 'refresh'} disabled=${busy} onClick=${() => { if (!again) return check(); set((x) => ({ ...x, at: 'load', pct: 0 })); startUpdate(s.u); }}>${t(again ? 'upd.get' : 'upd.check')}<//>
   </div>`;
 }
 
@@ -54,7 +54,7 @@ export function Settings() {
 
   const doExport = () => {
     const name = `ninedarter-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    if (app) return app.save(name, exportData());
+    if (inApp) return saveFile(name, exportData());
     const blob = new Blob([exportData()], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -76,11 +76,12 @@ export function Settings() {
   return html`<div class="screen-enter stack">
     <${TopBar} title=${t('nav.settings')} back=${false} />
 
-    ${app ? html`<${UpdateCard} />` : html`<div class="card primary row install-card">
+    ${inApp ? html`<${UpdateCard} />` : html`<div class="card primary row install-card">
       <${Icon} n=${standalone ? 'check_circle' : 'install_mobile'} size=${32} />
       <div class="grow"><div class="title-m">${t(standalone ? 'install.installed' : 'install.title')}</div><div class="body-s">${t(standalone ? 'install.installedSub' : 'install.sub')}</div></div>
       ${!standalone && html`<${Btn} kind="filled" icon="download" onClick=${install}>${t('install.btn')}<//>`}
       ${!standalone && /android/i.test(navigator.userAgent) && html`<a class="btn tonal s" href=${APK_URL}><${Icon} n="android" />${t('upd.apk')}</a>`}
+      ${!standalone && deskFile() && html`<a class="btn tonal s" href=${deskFile()}><${Icon} n="computer" />${t('upd.pc')}</a>`}
     </div>`}
 
     <div class="card stack">
@@ -131,7 +132,7 @@ export function Settings() {
 
     <div class="card stack s" style="align-items:center;text-align:center;margin-top:8px">
       <span class="brand-word">nine<b>darter</b></span>
-      <span class="body-m muted">v1.2.8 · ${t('settings.about')}</span>
+      <span class="body-m muted">v1.2.9 · ${t('settings.about')}</span>
       <span class="by-renstek">by <img class="rs-mark" src="icons/renstek-mark.svg" alt="" width="20" height="20" /><b>renstek</b></span>
       <div class="row wrap" style="justify-content:center;gap:6px">
         <a class="btn tonal s" href="https://instagram.com/renstekk" target="_blank" rel="noopener"><${Icon} n="photo_camera" />@renstekk</a>
