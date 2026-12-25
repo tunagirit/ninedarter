@@ -9,12 +9,11 @@ engine() { # NAME POSITION
   unzip -q e/$1.zip -d e/$1 && node android/test/old.mjs $1 "$PWD/e/$1/chrome-linux/chrome" $3 > e/$1.txt 2>&1 || echo "failed" >> e/$1.txt
 }
 engine android5 920003 9301 & P1=$!; engine android6 1036826 9302 & P2=$!; engine android7 1204232 9303 & P3=$!
-bash android/build.sh old.apk; openssl req -x509 -newkey rsa:2048 -nodes -keyout t.key -out t.crt -days 30 -subj /CN=test 2>/dev/null; openssl pkcs8 -topk8 -nocrypt -in t.key -outform DER -out t.pk8
-"$BT/apksigner" sign --key t.pk8 --cert t.crt --min-sdk-version 21 --out old-s.apk old.apk
+mkdir -p shots
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
 export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
 wait $P1 $P2 $P3; for f in e/*.txt; do echo "=== page, ${f#e/}"; cut -c1-300 $f; done
-for A in 21 23 25; do
+for A in ${PHONES:-}; do
   echo "=== phone, Android API $A"; IMG="system-images;android-$A;google_apis;x86_64"; sdkmanager --install emulator "$IMG" </dev/null >/dev/null 2>&1 || { echo "FAIL no image"; continue; }
   echo no | avdmanager create avd -f -n a$A -k "$IMG" -d "Nexus 5" >/dev/null; emulator -avd a$A -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048 >shots/emu$A.txt 2>&1 & E=$!
   for i in $(seq 80); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done; sleep 8
