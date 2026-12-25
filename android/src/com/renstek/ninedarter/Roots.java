@@ -16,7 +16,7 @@ import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 
-/** Connections to GitHub on Android 5 to 7.0: those phones do not know the root certificates GitHub uses today (res/raw/roots.pem). */
+/** Connections to GitHub on Android 5 to 7.0: those phones do not know the root certificates GitHub uses today (res/raw/roots.txt). */
 class Roots {
   static boolean needed() { return Build.VERSION.SDK_INT < 25; }
 

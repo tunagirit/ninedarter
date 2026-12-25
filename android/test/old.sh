@@ -21,7 +21,7 @@ phone() { # API CONSOLE-PORT
   for i in 1 2 3; do a install -r old-s.apk 2>&1 | tail -1 | tee e/i$A.txt; grep -q Success e/i$A.txt && break; sleep 8; done
   grep -q Success e/i$A.txt; ok "installs with our own signature" $?
   for i in $(seq 20); do a shell ping -c 1 -W 2 github.com 2>&1 | grep -q "bytes from\|1 packets" && break; sleep 3; done
-  a push probe.dex /data/local/tmp/probe.dex >/dev/null 2>&1; a push android/res/raw/roots.pem /data/local/tmp/roots.pem >/dev/null 2>&1
+  a push probe.dex /data/local/tmp/probe.dex >/dev/null 2>&1; a push android/res/raw/roots.txt /data/local/tmp/roots.pem >/dev/null 2>&1
   a shell "CLASSPATH=/data/local/tmp/probe.dex app_process /system/bin com.renstek.ninedarter.Probe" | tr -d '\r' | cut -c1-200
   a logcat -c; a shell am start -W -n com.renstek.ninedarter/.MainActivity | tr -d '\r' | grep -E "Status|Error"; sleep 15; a exec-out screencap -p > shots/api$A.png
   a shell ps | grep -q com.renstek.ninedarter; ok "app is running" $?
