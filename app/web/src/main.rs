@@ -21,7 +21,7 @@ use view::*;
 use wasm_bindgen::{prelude::*, JsCast};
 use yew::prelude::*;
 
-pub const VERSION: &str = "1.2.11";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 struct NavItem(&'static str, &'static str, &'static str);
 const NAV: [NavItem; 4] = [NavItem("", "target", "nav.play"), NavItem("profile", "account_circle", "nav.profile"), NavItem("arena", "stadium", "nav.arena"), NavItem("settings", "settings", "nav.settings")];
@@ -264,6 +264,12 @@ fn show_fault(what: &str) {
     let (say, again) = if i18n::is_tr() { ("Bir hata oluştu.", "Yenile") } else { ("Something went wrong.", "Reload") };
     d.set_inner_html(&format!("{say}<button class=\"btn text xs\" style=\"color:var(--inverse-primary)\" onclick=\"location.reload()\">{again}</button>"));
     let _ = b.append_child(&d);
+}
+
+/// For the tests of the installed apps: 9 when the camera maths work there.
+#[wasm_bindgen]
+pub fn camera_check() -> u8 {
+    nd_vision::check()
 }
 
 fn main() {

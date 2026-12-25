@@ -12,6 +12,8 @@ test('koddaki her simge dosyada var (değilse: node fonts/build.mjs)', () => {
     for (const re of [/\bicon(?:=|: ?)["']([a-z0-9_]+)["']/g, /\bn="([a-z0-9_]+)"/g]) for (const [, w] of s.matchAll(re)) used.set(w, f);
     for (const [, x] of s.matchAll(/(?:<\$\{Icon\} n|\bicon)=\$\{([^}]*)\}/g)) for (const [, w] of x.replace(/\[[^\]]*\]/g, '').matchAll(/[?:|] ?'([a-z0-9_]+)'/g)) used.set(w, f);
   }
+  const rust = (d) => fs.readdirSync(new URL(d, root), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? rust(d + e.name + '/') : [d + e.name]));
+  for (const f of rust('app/web/src/')) for (const [, w] of read(f).matchAll(/\bicon(?:_size|_fill)?\("([a-z0-9_]+)"/g)) used.set(w, f);
   assert.ok(used.size > 90, String(used.size));
   assert.deepEqual([...used].filter(([w]) => !have.has(w)), []);
 });

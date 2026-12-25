@@ -1,5 +1,6 @@
 // The JavaScript version and the Rust version play each other and lend each other the camera, through the stand-in (standin.mjs).
 // node tests/cross.mjs   — needs ./build.sh
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -8,9 +9,9 @@ import { camera as eye, render } from '../../tests/board-sim.js';
 import { server, serve, PEOPLE } from './standin.mjs';
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const { chromium } = createRequire(import.meta.url)('playwright');
-const app = new URL('..', import.meta.url).pathname;
+const app = fileURLToPath(new URL('..', import.meta.url));
 const site = { js: await serve(join(app, '..')), rust: await serve(process.env.DIST || join(app, 'dist')) };
-const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+const browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
 const state = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('ninedarter:v1')));
 const until = async (what, f, ms = 20000) => { const t = Date.now(); for (;;) { const v = await f().catch(() => null); if (v) return v; if (Date.now() - t > ms) throw new Error('waited for: ' + what); await new Promise((r) => setTimeout(r, 100)); } };
 async function device(S, kind, person, hash) {

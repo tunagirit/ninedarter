@@ -42,4 +42,3 @@ Together: an online match with undo and a camera link, old against new in both d
 - A real camera and real darts (a drawn board with darts works: found, scored, bust, finish, also from a second phone), a real phone, Safari and Firefox
 - The real server: signing in and up, friends, messages, live video between two networks
 - Voice by ear, vibration by hand
-- The Android and desktop apps with this version, and their updates

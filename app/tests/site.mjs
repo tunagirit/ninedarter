@@ -1,5 +1,6 @@
 // The site itself: opens offline after the first visit, both versions keep each other's saved data, and how long the start takes.
 // node tests/site.mjs   — needs ./build.sh
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -8,16 +9,16 @@ import { createRequire } from 'node:module';
 import { extname, join } from 'node:path';
 import { data } from './fixture.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const app = new URL('..', import.meta.url).pathname, DIR = { js: join(app, '..'), rust: process.env.DIST || join(app, 'dist') };
+const app = fileURLToPath(new URL('..', import.meta.url)), DIR = { js: join(app, '..'), rust: process.env.DIST || join(app, 'dist') };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/json' };
 let which = 'js'; const packed = new Map();
 const srv = createServer(async (q, r) => { // one address for both versions, so they share the saved data; gzip like GitHub Pages
-  const f = join(DIR[which], new URL(q.url, 'http://x').pathname.replace(/^\/ninedarter\//, '') || 'index.html');
+  const n = new URL(q.url, 'http://x').pathname.replace(/^\/ninedarter\//, '') || 'index.html', f = which === 'js' && /^(index\.html|sw\.js)$/.test(n) ? join(app, 'page', n) : join(DIR[which], n);
   try { if (!packed.has(f)) { const b = await readFile(f); packed.set(f, /woff2|png/.test(f) ? [b] : [gzipSync(b), 'gzip']); } const [b, enc] = packed.get(f); r.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream', ...(enc ? { 'content-encoding': enc } : {}) }); r.end(b); } catch { r.writeHead(404); r.end(); }
 });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${srv.address().port}/ninedarter/`;
-const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server'] });
+const browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server'] });
 const context = async (o = {}) => { const c = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'tr-TR', ...o }); await c.routeWebSocket(/.*/, () => {}); await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort()); await c.addInitScript(() => sessionStorage.setItem('nd-splash', '1')); return c; };
 const saved = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('ninedarter:v1')));
 const drawn = (p) => p.waitForFunction(() => document.querySelector('#app .shell'));

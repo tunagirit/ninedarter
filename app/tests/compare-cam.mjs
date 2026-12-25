@@ -1,5 +1,6 @@
 // The camera part: the same drawn pictures for the JavaScript version and for Rust; every event must be the same.
 // First: cargo build --release -p nd-vision --features compare
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,7 +42,7 @@ const photo = (cam, w, h, i, img) => {
 };
 [[470, -160, 760], [-300, 250, 900], [100, -500, 1100], [0, -30, 1500]].forEach((pos, i) => { if (i % parts === part) { const w = 1280, h = 720, cam = camera({ pos, w, h, roll: 0.04 * i }); photo(cam, w, h, i, render(cam, [], { ss: 1, noise: 4, shadow: [-0.3, -0.35, 0] })); } });
 fs.writeFileSync(`${dir}/pics`, Buffer.concat(pics)); fs.writeFileSync(`${dir}/script.jsonl`, [JSON.stringify({ do: 'pics', file: 'pics' }), ...script].join('\n'));
-const got = execFileSync(new URL('../target/release/nd-cam-compare', import.meta.url).pathname, [dir], { encoding: 'utf8', maxBuffer: 1e8 }).trim().split('\n');
+const got = execFileSync(fileURLToPath(new URL('../target/release/nd-cam-compare', import.meta.url)), [dir], { encoding: 'utf8', maxBuffer: 1e8 }).trim().split('\n');
 fs.rmSync(dir, { recursive: true });
 let bad = 0; const sorted = (s) => JSON.stringify(JSON.parse(s), (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
 want.forEach((w, i) => { if (sorted(w) !== sorted(got[i] ?? 'null') && bad++ < 5) console.log(`answer ${i}\n js   ${w}\n rust ${got[i]}`); });

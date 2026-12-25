@@ -12,7 +12,7 @@ test('vision.wasm bu kaynaktan derlendi (değilse: bash vision/build.sh)', () =>
   assert.equal(execFileSync(process.execPath, [file('vision/sources.mjs').pathname.replace(/^\/(\w:)/, '$1').replace(/%[0-9A-F]{2}(%[0-9A-F]{2})*/gi, decodeURIComponent)], { encoding: 'utf8' }).trim(), fs.readFileSync(file('vision/built.txt'), 'utf8').trim());
 });
 test('service worker ve uygulamalar için dosya listesi tam', () => {
-  const sw = fs.readFileSync(file('sw.js'), 'utf8');
+  const sw = fs.readFileSync(file('app/page/sw.js'), 'utf8');
   for (const f of fs.readdirSync(file('js/cam/'))) assert.ok(sw.includes(`'./js/cam/${f}'`), f);
   for (const [, f] of sw.matchAll(/'\.\/(js\/[^']+)'/g)) assert.ok(fs.existsSync(file(f)), f);
 });

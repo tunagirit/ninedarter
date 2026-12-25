@@ -1,23 +1,26 @@
 // Opens the JavaScript version and the Rust version side by side, does the same in both and compares what is on the screen:
 // every element with its attributes and texts, the saved data, and the picture.
 // node tests/compare-web.mjs [part of a case name] [--all] [--shots]   — needs ./build.sh. --all: 8 looks instead of 2
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, posix } from 'node:path';
 import { CASES } from './cases.mjs';
 import { NOW } from './fixture.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const app = new URL('..', import.meta.url).pathname, args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--'));
+const app = fileURLToPath(new URL('..', import.meta.url)), args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--'));
 const out = process.env.OUT || join(app, 'target/compare');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/json' };
+/** At the top of the repository are the made files; the JavaScript version has its page in page/ */
+const file = (dir, f) => (dir === join(app, '..') && /^(index\.html|sw\.js)$/.test(f) ? join(app, 'page', f) : join(dir, f));
 /** The files of a folder under /ninedarter/, like on GitHub Pages */
 export const serve = (dir) => new Promise((ok) => {
   const s = createServer(async (q, r) => {
-    const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname));
+    const p = posix.normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname));
     if (!p.startsWith('/ninedarter/')) { r.writeHead(404); return r.end(); }
-    const f = join(dir, p.slice(12) || 'index.html');
+    const f = file(dir, p.slice(12) || 'index.html');
     try { const b = await readFile(f); r.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); }
   }).listen(0, '127.0.0.1', () => ok({ url: `http://127.0.0.1:${s.address().port}/ninedarter/`, close: () => s.close() }));
 });
@@ -120,7 +123,7 @@ const lines = (a, b) => { // the first places where they differ
 
 if (import.meta.main) {
   const [js, rust] = await Promise.all([serve(join(app, '..')), serve(join(app, 'dist'))]);
-  const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const judge = await browser.newPage(); await mkdir(out, { recursive: true });
   const jobs = CASES.filter((c) => !only.length || only.some((o) => c.name.includes(o))).flatMap((c) => looks.map((l) => [c, l]));
   let good = 0, bad = 0, worst = 0;

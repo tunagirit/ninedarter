@@ -1,18 +1,18 @@
 # ninedarter in Rust
 
-The whole app in `../js/`, rewritten in Rust and compiled to WebAssembly. The JavaScript version stays the reference; nothing in it was changed.
+The live app since v1.2.12: the site, the Android app and the desktop apps all use it. It was ported from the JavaScript version in `../js/`, which stays as the reference for the tests.
 [CHECKLIST.md](CHECKLIST.md) says what is ported and what has been checked. It has not been tried with a real camera, on a real phone, or against the real server.
 
 ## Build
 
 ```bash
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.131
 app/build.sh          # the site in app/dist; --fast skips wasm-opt
 ```
 
 `app/dist` is a folder of plain files that uses relative addresses only, so it works under any path; it was tested under `/ninedarter/`.
-`index.html` and `sw.js` are made from the ones of the JavaScript version (`tools/site.mjs`), and `css/`, `fonts/`, `icons/` are copied as they are.
+The made files (`index.html`, `sw.js`, `ninedarter.js`, `ninedarter_bg.wasm`) are also copied to the top of the repository and committed: GitHub Pages serves them from there.
+`index.html` and `sw.js` are made from `page/` (`tools/site.mjs`), and `css/`, `fonts/`, `icons/` are copied as they are.
 
 ## Parts
 
@@ -104,5 +104,5 @@ Pieces without state are plain functions that return `Html`. Dialogs are `open_d
 
 - Saved data uses the same key and format as the JavaScript version (`ninedarter:v1`).
 - Address and public key of the server are read from `../js/config.js` at build time, so there is one place for them.
-- Served from the same origin, both versions share the saved data. The Rust version leaves the offline copy of the JavaScript version alone, but an update of the JavaScript version deletes that of the Rust version; it comes back with the next visits. When the Rust version replaces the other one for good, let it delete the old caches (`tools/site.mjs`).
-- The Android and desktop builds copy the JavaScript site and read the version from `js/main.js`; they would have to take `app/dist` instead.
+- `sw.js` deletes the offline copy of the JavaScript version; the saved data stays.
+- The version number is in `web/Cargo.toml`; the Android and desktop builds read it there and copy the page with `../desktop/web.mjs`.

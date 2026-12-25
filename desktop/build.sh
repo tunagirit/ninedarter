@@ -3,7 +3,7 @@
 # TEST=<public key> builds a version that checks itself and updates from this computer; VERSION overrides the version.
 set -euo pipefail
 cd "$(dirname "$0")/.."; mkdir -p "$1"; OUT=$(cd "$1" && pwd)
-V=${VERSION:-$(sed -n "s/^export const VERSION = '\([^']*\)'.*/\1/p" js/main.js)}
+V=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' app/web/Cargo.toml | head -1)}
 [[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the desktop updater needs a version like 1.2.9, not $V"; exit 1; }
 CLI="npx -y @tauri-apps/cli@2.13.1"
 [ -f desktop/web/index.html ] || node desktop/web.mjs desktop/web

@@ -36,7 +36,7 @@ check('app is drawn', await ev(`return document.querySelector('#app').children.l
 check('version', (await ev('return NDApp.version()')) === process.env.WANT);
 check('icon font', await ev(`await document.fonts.ready;return document.fonts.check('24px "Material Symbols Rounded"')&&[...document.fonts].some(f=>f.family.includes('Material')&&f.status==='loaded')`));
 check('server answers', (await ev(`const c=await import('/ninedarter/js/config.js');return (await fetch(c.SUPABASE_URL+'/auth/v1/health',{headers:{apikey:c.SUPABASE_ANON_KEY}})).status`)) === 200);
-check('camera maths (Rust)', (await ev(`const v=await import('/ninedarter/js/cam/vision.js');await v.ready();return v.makeRef(new Uint8ClampedArray(v.SIZE*v.SIZE*3).fill(9)).lo[5]`)) === 9);
+check('camera maths (Rust)', (await ev('return window.ndCameraCheck()')) === 9);
 check('voices', (await until(() => ev('return JSON.parse(NDApp.voices()).length'), 30)) > 0, await ev(`return [...new Set(JSON.parse(NDApp.voices()).map(v=>v.lang))].filter(l=>/^(tr|en)/.test(l)).join()`));
 await ev(`NDApp.speak('180','tr-TR','');return 1`);
 
@@ -46,7 +46,7 @@ await until(() => tapText(/while using the app/i), 15); await wait(3000);
 check('camera', (await ev('return window.CAM')) === 'live', String(await ev('return window.CAM')));
 
 // a match keeps the screen on; the back key goes back
-await ev(`const m=await import('/ninedarter/js/match.js'),S=await import('/ninedarter/js/store.js');localStorage.setItem('test-keep','yes');location.hash='#/play/x01';return 1`); await wait(4000); shot('2-setup'); check('setup page', await ev(`return document.querySelector('.main').innerText.length>100&&!document.querySelector('.nd-splash')`), await ev(`return document.querySelector('.main').innerText.slice(0,80).replace(/\\s+/g,' ')`));
+await ev(`localStorage.setItem('test-keep','yes');location.hash='#/play/x01';return 1`); await wait(4000); shot('2-setup'); check('setup page', await ev(`return document.querySelector('.main').innerText.length>100&&!document.querySelector('.nd-splash')`), await ev(`return document.querySelector('.main').innerText.slice(0,80).replace(/\\s+/g,' ')`));
 await ev(`[...document.querySelectorAll('button')].filter(b=>/Başla|Start/.test(b.innerText)).pop()?.click();return 1`); await wait(6000); shot('3-game');
 check('match started', (await ev('return location.hash')) === '#/game', await ev('return location.hash'));
 await ev.close(); check('screen stays on in a match', /KEEP_SCREEN_ON/.test(flags()), flags()); ev = await page();

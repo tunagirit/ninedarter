@@ -1,5 +1,6 @@
 // Uses the built site like a player on a phone, from the first visit to the backup. The camera looks at a drawn board (../tests/board-sim.js).
 // node tests/use.mjs [camera|play|games|keep]   — needs ./build.sh; DIST= another copy of the site, BASE= its path, SHOTS= a folder for pictures
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -9,12 +10,12 @@ import { camera, render } from '../../tests/board-sim.js';
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const X = await import('../../js/engines/x01.js');
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
-const dist = process.env.DIST || new URL('../dist', import.meta.url).pathname, BASE = process.env.BASE || '/ninedarter-rust/', only = process.argv[2];
+const dist = process.env.DIST || fileURLToPath(new URL('../dist', import.meta.url)), BASE = process.env.BASE || '/ninedarter-rust/', only = process.argv[2];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.webmanifest': 'application/json' };
 const srv = createServer(async (q, r) => { const p = new URL(q.url, 'http://x').pathname; try { assert(p.startsWith(BASE)); const f = join(dist, p.slice(BASE.length) || 'index.html'), b = await readFile(f); r.writeHead(200, { 'content-type': TYPES[extname(f)] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); } });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${srv.address().port}${BASE}`;
-const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server'] });
+const browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', '--no-proxy-server'] });
 async function phone(o = {}) {
   const c = await browser.newContext({ ...devices['Pixel 7'], locale: 'tr-TR', serviceWorkers: 'block', acceptDownloads: true, ...o });
   await c.routeWebSocket(/.*/, () => {}); await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());

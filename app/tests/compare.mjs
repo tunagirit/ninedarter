@@ -1,5 +1,6 @@
 // Asks the JavaScript version (../js) and the Rust version (nd-compare) the same questions and compares every answer.
 // node tests/compare.mjs [number of random games]   — needs: cargo build --release -p nd-core --features compare
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -120,7 +121,7 @@ for (const lang of ['tr', 'en']) { update((s) => { s.settings.lang = lang; }); a
 for (const x of [0, 0.5, 1.5, 2.5, 0.125, 0.005, 1.005, 1.15, 0.25, 33.335, 66.666, 100, 1e20, 1e-7, 123456789.125, -0.5, -0.05, ...Array.from({ length: 500 }, () => rnd() * 200), ...Array.from({ length: 300 }, () => int(0, 1600) / 8)]) ask({ f: 'num', x }, [fmt1(x), fmtPct(x), x.toFixed(1), x.toFixed(0), String(x)]);
 for (const [a, b] of [['1.2.9', '1.2.8'], ['v1.2.10', '1.2.9'], ['1.2.5a', '1.2.5'], ['1.2.6', '1.2.5a'], ['2.0.0', '1.9.9'], ['nightly', '1.2.8'], ['1.2', '1.1.1'], ['1.2.3.4', '1.0.0'], ['1.2.3A', '1.0.0'], [' 1.3.0 ', '1.2.9']]) { ask({ f: 'newer', a, b }, N.newer(a, b)); ask({ f: 'newer', a: b, b: a }, N.newer(b, a)); }
 
-const p = spawn(new URL('../target/release/nd-compare', import.meta.url).pathname, { stdio: ['pipe', 'pipe', 'inherit'] }); let out = ''; p.stdout.setEncoding('utf8').on('data', (d) => (out += d));
+const p = spawn(fileURLToPath(new URL('../target/release/nd-compare', import.meta.url)), { stdio: ['pipe', 'pipe', 'inherit'] }); let out = ''; p.stdout.setEncoding('utf8').on('data', (d) => (out += d));
 const done = new Promise((r) => p.on('close', r)); p.stdin.write(asked.map((a) => a[0]).join('\n') + '\n'); p.stdin.end(); assert.equal(await done, 0);
 const lines = out.trimEnd().split('\n'); assert.equal(lines.length, asked.length);
 let bad = 0; const count = {};

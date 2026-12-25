@@ -7,10 +7,10 @@ const root = new URL('../', import.meta.url), here = new URL('./', import.meta.u
 async function load(url) {
   for (let i = 0; ; i++) try { const r = await fetch(url, { headers: { 'User-Agent': UA } }); if (!r.ok) throw new Error(r.status + ' ' + url.slice(0, 200)); return Buffer.from(await r.arrayBuffer()); } catch (e) { if (i > 2) throw e; }
 }
-const files = (d) => fs.readdirSync(new URL(d, root), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}${e.name}/`) : e.name.endsWith('.js') ? [d + e.name] : []));
+const files = (d) => fs.readdirSync(new URL(d, root), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${d}${e.name}/`) : /\.(js|rs)$/.test(e.name) ? [d + e.name] : []));
 // every word in quotes that is also the name of an icon: a few too many, but none is missed
 const known = new Set((await load(NAMES)).toString().split('\n').map((l) => l.split(' ')[0]).filter(Boolean)), icons = new Set();
-for (const f of ['index.html', ...files('js/')]) for (const [, w] of fs.readFileSync(new URL(f, root), 'utf8').matchAll(/(?<=["'`>])([a-z0-9_]+)(?=["'`<])/g)) if (known.has(w)) icons.add(w);
+for (const f of ['app/page/index.html', ...files('js/'), ...files('app/web/src/')]) for (const [, w] of fs.readFileSync(new URL(f, root), 'utf8').matchAll(/(?<=["'`>])([a-z0-9_]+)(?=["'`<])/g)) if (known.has(w)) icons.add(w);
 const list = [...icons].sort();
 
 for (const f of fs.readdirSync(here)) if (/\.(woff2|css)$/.test(f)) fs.rmSync(new URL(f, here));

@@ -14,6 +14,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="preload" href="fonts/icons.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/roboto-flex-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="modulepreload" href="ninedarter.js?v=67f9c83310" />
+  <link rel="preload" href="ninedarter_bg.wasm?v=67f9c83310" as="fetch" type="application/wasm" crossorigin />
   <link rel="stylesheet" href="fonts/fonts.css" />
   <link rel="stylesheet" href="css/app.css" />
   <script>
@@ -105,7 +107,7 @@
     })();
   </script>
   <noscript>ninedarter JavaScript gerektirir / requires JavaScript.</noscript>
-  <script type="module" src="js/main.js"></script>
+  <script type="module">import start, { camera_check } from './ninedarter.js?v=67f9c83310'; start({ module_or_path: './ninedarter_bg.wasm?v=67f9c83310' }).then(() => { window.ndCameraCheck = camera_check; });</script>
   <script>
     // Safety net: if a file failed to load (e.g. a temporary server error) show a reload button instead of a blank page.
     setTimeout(function () {

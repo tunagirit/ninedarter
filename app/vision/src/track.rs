@@ -15,6 +15,10 @@ pub fn make_ref(rgb: &Pic) -> Rc<Reference> {
     picture::spread(rgb, &mut lo, &mut hi);
     Rc::new(Reference { rgb: rgb.clone(), lo, hi })
 }
+/// 9 when the picture maths works on this device
+pub fn check() -> u8 {
+    make_ref(&vec![9; N * 3].into()).lo[5]
+}
 /// How the stored picture would look now, for each of the 256 tones of red, green and blue (one after the other)
 fn tones(r: &Reference, cur: &[u8]) -> Vec<f32> {
     let mut lut = vec![0.0; 768];
