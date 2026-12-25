@@ -64,6 +64,17 @@
 ### 🤖 Android app
 **[Download the APK](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 8 or newer). Android asks once to allow installing from your browser. New versions install from inside the app: *Settings → App update*.
 
+### 💻 Windows, macOS and Linux app
+| System | Download |
+|---|---|
+| Windows 10 / 11 | [Setup](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-windows-setup.exe) |
+| macOS 12 or newer (Apple and Intel) | [DMG](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-mac.dmg) |
+| Linux (64-bit) | [AppImage](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.AppImage) · [deb](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.deb) |
+
+Written in Rust with Tauri. New versions install from inside the app: *Settings → App update*. Every update is signed; a file without the project's signature is refused.
+
+The app is not signed with a paid Microsoft or Apple certificate, so the first start shows a warning. Windows: *More info → Run anyway*. macOS: *System Settings → Privacy & Security → Open Anyway*. On Linux the camera depends on the system's web view, and online matches show single pictures instead of live video.
+
 ---
 
 <a id="türkçe"></a>
@@ -96,6 +107,17 @@
 
 ### 🤖 Android uygulaması
 **[APK'yı indir](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 8 ve üstü). Android, tarayıcından yükleme için bir kez izin ister. Yeni sürümler uygulamanın içinden kurulur: *Ayarlar → Uygulama güncellemesi*.
+
+### 💻 Windows, macOS ve Linux uygulaması
+| Sistem | İndir |
+|---|---|
+| Windows 10 / 11 | [Kurulum](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-windows-setup.exe) |
+| macOS 12 ve üstü (Apple ve Intel) | [DMG](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-mac.dmg) |
+| Linux (64 bit) | [AppImage](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.AppImage) · [deb](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.deb) |
+
+Rust ve Tauri ile yazıldı. Yeni sürümler uygulamanın içinden kurulur: *Ayarlar → Uygulama güncellemesi*. Her güncelleme imzalıdır; projenin imzasını taşımayan dosya kurulmaz.
+
+Uygulamanın ücretli Microsoft veya Apple sertifikası yok, bu yüzden ilk açılışta uyarı çıkar. Windows: *Ek bilgi → Yine de çalıştır*. macOS: *Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç*. Linux'ta kamera, sistemin web görünümüne bağlıdır; online maçlarda canlı görüntü yerine tek tek resimler görünür.
 
 ---
 

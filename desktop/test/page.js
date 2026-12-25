@@ -13,7 +13,8 @@ window === top && addEventListener('load', async () => {
     if (NDDesk.version !== '9.0.0') {
       await say(`note secure ${isSecureContext} camera ${!!navigator.mediaDevices?.getUserMedia} rtc ${typeof RTCPeerConnection} speech ${'speechSynthesis' in window && speechSynthesis.getVoices().length} colours ${CSS.supports('color', 'oklch(0.5 0.1 50)')} ${CSS.supports('color', 'color-mix(in oklch, red, blue)')} origin ${location.origin}`);
       if (navigator.mediaDevices?.getUserMedia) await Promise.race([navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return say('note camera opened'); }, (e) => say('note camera ' + e.name)), wait(5000).then(() => say('note camera asks'))]);
-      const c = await import('/js/config.js'); check('server answers', (await fetch(c.SUPABASE_URL + '/auth/v1/health', { headers: { apikey: c.SUPABASE_ANON_KEY } })).status === 200);
+      const c = await (await fetch('/js/config.js')).text(), of = (k) => c.match(new RegExp(k + "\\s*=\\s*['\"]([^'\"]+)"))[1]; // import() finds nothing from here in WebKit
+      check('server answers', (await fetch(of('SUPABASE_URL') + '/auth/v1/health', { headers: { apikey: of('SUPABASE_ANON_KEY') } })).status === 200);
       check('only links are opened', await call('open', { url: 'file:///etc/passwd' }).then(() => false, () => true));
       await call('keep_awake', { on: true }).then(() => say('ok   screen can be kept on'), (e) => say('note keep awake: ' + e)); await call('keep_awake', { on: false });
       localStorage.setItem('test-keep', 'yes');
@@ -27,5 +28,5 @@ window === top && addEventListener('load', async () => {
       check('new version runs, data kept', localStorage.getItem('test-keep') === 'yes' && !!JSON.parse(localStorage['ninedarter:v1']).active);
       await settings(); check('nothing newer', await until(() => /en güncel|newest/.test(card())), card()); await say('shot updated'); await wait(3000); await say('end');
     }
-  } catch (e) { await say('FAIL test ' + (e.stack || e)); await say('end'); }
+  } catch (e) { await say(`FAIL test ${e} ${e?.stack || ''}`.replace(/\s+/g, ' ')); await say('end'); }
 });
