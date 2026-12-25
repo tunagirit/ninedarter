@@ -8,6 +8,7 @@ pub mod game;
 pub mod i18n;
 pub mod json;
 pub mod numbers;
+pub mod remote;
 pub mod rules;
 pub mod state;
 pub mod teams;

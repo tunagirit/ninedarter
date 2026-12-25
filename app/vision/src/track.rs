@@ -46,11 +46,11 @@ pub struct CamDart {
     pub alts: Vec<Dart>,
     pub sure: bool,
     pub guess: bool,
-    pub(crate) hidden: bool,
-    pub(crate) size: f64,
-    pub(crate) n: f64,
-    pub(crate) support: f64,
-    pub(crate) light: Option<(f64, f64)>,
+    pub hidden: bool,
+    pub size: f64,
+    pub n: f64,
+    pub support: f64,
+    pub light: Option<(f64, f64)>,
     /// how sure the search is that this is the dart (0..1)
     pub p: f64,
 }
@@ -62,7 +62,7 @@ struct Found {
 #[derive(Clone, Debug, Default)]
 pub struct Taught {
     lights: Vec<(f64, f64)>,
-    pub(crate) size: f64,
+    pub size: f64,
 }
 
 thread_local!(static TOOLS: RefCell<Option<(tip::Net, darts::Weights)>> = const { RefCell::new(None) });
@@ -127,7 +127,7 @@ fn guess_from_flight(diff: &[u8], t: f64, pose: Option<Pose>) -> Option<Found> {
 
 struct Board {
     on: Vec<bool>,
-    pub(crate) n: f64,
+    pub n: f64,
 }
 thread_local!(static BOARD: &'static Board = {
     let on: Vec<bool> = (0..N).map(|p| ((p % SIZE) as f64 + 0.5 - EXT).hypot((p / SIZE) as f64 + 0.5 - EXT) < 240.0).collect();

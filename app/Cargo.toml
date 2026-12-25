@@ -1,5 +1,5 @@
 [workspace]
-members = ["core", "vision"]
+members = ["core", "vision", "web"]
 resolver = "2"
 
 [profile.release]

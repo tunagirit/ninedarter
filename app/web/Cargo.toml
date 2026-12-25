@@ -1,0 +1,24 @@
+[package]
+name = "ninedarter"
+version = "1.2.11"
+edition = "2021"
+publish = false
+description = "ninedarter: the screens (Yew) and everything that talks to the browser"
+
+[dependencies]
+nd-core = { path = "../core", features = ["yew"] }
+nd-vision = { path = "../vision" }
+yew = { version = "0.23", features = ["csr"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+futures-channel = "0.3"
+gloo-events = "0.2"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+    "Window", "Document", "Element", "HtmlElement", "HtmlInputElement", "HtmlTextAreaElement", "HtmlSelectElement", "HtmlVideoElement", "HtmlCanvasElement", "HtmlImageElement", "HtmlMetaElement", "HtmlAnchorElement", "HtmlScriptElement", "HtmlHeadElement", "HtmlMediaElement",
+    "CanvasRenderingContext2d", "ImageData", "CssStyleDeclaration", "DomRect", "DomTokenList", "Event", "EventTarget", "InputEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "FocusEvent", "SubmitEvent", "CustomEvent", "CustomEventInit", "Location", "History", "Navigator", "Storage", "Performance",
+    "SvgsvgElement", "SvgPoint", "SvgMatrix", "SvgGraphicsElement", "VisibilityState", "MediaStream", "MediaStreamTrack", "Blob", "BlobPropertyBag", "File", "FileList", "Url", "UrlSearchParams", "MediaQueryList", "ScrollToOptions", "Node", "NodeList", "HashChangeEvent", "Response", "AddEventListenerOptions",
+]

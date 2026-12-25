@@ -6,6 +6,8 @@ publish = false
 description = "ninedarter without the screens: rules, bots, statistics, texts, saved data"
 
 [features]
+# lets the screens pass values without writing .clone()
+yew = ["dep:implicit-clone"]
 # the program the comparison with the JavaScript version talks to (tests/compare.mjs)
 compare = []
 
@@ -13,3 +15,6 @@ compare = []
 name = "nd-compare"
 path = "src/bin/compare.rs"
 required-features = ["compare"]
+
+[dependencies]
+implicit-clone = { version = "0.6", optional = true, default-features = false }
