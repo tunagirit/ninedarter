@@ -1,7 +1,7 @@
 # ninedarter in Rust
 
 The whole app in `../js/`, rewritten in Rust and compiled to WebAssembly. The JavaScript version stays the reference; nothing in it was changed.
-[CHECKLIST.md](CHECKLIST.md) says what is ported and what has been checked. **The screens have not been opened in a browser yet.**
+[CHECKLIST.md](CHECKLIST.md) says what is ported and what has been checked. It has not been tried with a real camera, on a real phone, or against the real server.
 
 ## Build
 
@@ -11,7 +11,7 @@ cargo install wasm-bindgen-cli --version 0.2.131
 app/build.sh          # the site in app/dist; --fast skips wasm-opt
 ```
 
-`app/dist` is a folder of plain files that uses relative addresses only, so it is meant to work under any path, such as `/ninedarter/`.
+`app/dist` is a folder of plain files that uses relative addresses only, so it works under any path; it was tested under `/ninedarter/`.
 `index.html` and `sw.js` are made from the ones of the JavaScript version (`tools/site.mjs`), and `css/`, `fonts/`, `icons/` are copied as they are.
 
 ## Parts
@@ -33,6 +33,14 @@ cargo build --release -p nd-core --features compare && node tests/compare.mjs 25
 
 The last number is the seed of the random games. `tests/compare-cam.mjs` does the same for the camera; its first lines say how to build what it needs.
 
+These open both versions in Chromium (Playwright has to be installed) and need `./build.sh` first. Nothing leaves the computer: every other address is blocked.
+
+| | |
+|---|---|
+| `node tests/compare-web.mjs [part of a name]` | Presses the same buttons in both and compares page, picture, saved data, speech and vibration. `--all` takes phone and desktop, light and dark, both languages; `--shots` keeps the pictures in `target/compare`; `FRESH=1` also lists elements that are made anew |
+| `node tests/cross.mjs` | An online match and a camera link between the two versions. `tests/standin.mjs` plays the server, following `../supabase/schema.sql` |
+| `node tests/site.mjs` | Opening without a network, the same saved data in both versions, time to start |
+
 ## Why Yew
 
 A one-button page, after `wasm-bindgen` and `wasm-opt -Oz`:
@@ -53,7 +61,17 @@ Yew is also close to Preact (a virtual DOM and components), so each screen could
 | Working out a cricket match of 60 visits | 6.4 µs | 18.3 µs |
 
 The times are from node (`tests/speed.mjs`); the Rust code is built for size. Neither can be felt.
-Finding darts is the same Rust code in both versions. The time to start has not been measured.
+Finding darts is the same Rust code in both versions.
+
+Time until the first screen, middle of 7 runs in Chromium with a local server (`tests/site.mjs`):
+
+| | JavaScript | Rust |
+|---|---|---|
+| Fast computer, first visit | 91 ms | 70 ms |
+| Fast computer, later | 95 ms | 57 ms |
+| Imitated phone (processor 4 times slower, 10 Mbit/s), first visit | 0.86 s | 1.16 s |
+| Imitated phone, later | 210 ms | 169 ms |
+| Downloaded at the first visit, everything together | 0.8 MB | 1.2 to 1.3 MB |
 
 ## How a screen is written
 
@@ -69,6 +87,7 @@ view("history", |c: Cx| {
 
 The outer part runs once, when the piece appears; the inner part runs at every drawing.
 So whatever can change has to be in the key, in the saved data or in a `Sig`: a value captured by the outer part stays as it was.
+An `Option` or a list as one of several children changes their number, and Yew then makes the children *before* it anew (a text field loses the focus): use `unwrap_or_default()`.
 Pieces without state are plain functions that return `Html`. Dialogs are `open_dialog(..).await`.
 
 ## What is still JavaScript, and why

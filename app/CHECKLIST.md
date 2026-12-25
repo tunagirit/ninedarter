@@ -1,7 +1,6 @@
 # Checklist
 
-- **Compared**: the same input to the JavaScript and the Rust version, same answer.
-- **Compiles**: written and builds, but never run. Expect mistakes.
+Everything is ported. **Compared** means: the same input or the same taps in the JavaScript and the Rust version gave the same result.
 
 ## Rules and data
 
@@ -10,42 +9,37 @@
 | X01, cricket (all modes), teams, legs and sets, bull-off | Compared: thousands of random games |
 | Training: around the clock, Bob's 27, checkout, 121, doubles, Shanghai | Compared |
 | Bots (same random numbers), checkout routes, board geometry | Compared |
-| Statistics of matches and players | X01 totals compared; the statistics screen itself only compiles |
-| Texts, Turkish and English | Compared: every text |
-| Number format, version order | Compared |
-| Saved data | Compared: loading 200 random saved states gives the same data, unknown fields are kept. Not tried in a browser |
+| Statistics, texts in both languages, number format, version order | Compared |
+| Saved data | Compared: 200 random saved states, and the same data opened in turn by both versions in a browser |
 | Online rules: settings, throws, undo, order of the log | Compared |
 | Matches and photos from the server (untrusted) | Compared, broken data included |
 | Board and dart detection | Compared with the wasm of the JavaScript version |
 
 ## Screens
 
-| Screen | State |
-|---|---|
-| Home, paused matches | Compiles |
-| Match setup, players, starter (random, bull-off) | Compiles |
-| Game: X01, cricket, six training games, dialogs, undo, bots | Compiles |
-| Result, leg table, average chart, map of doubles, rematch | Compiles |
-| Profile, sign in and up, password, country, picture, friends | Compiles |
-| Statistics, history | Compiles |
-| Settings, backup, reset, app updates | Compiles |
-| Messages, notifications, page of a friend | Compiles |
-| Training the board | Compiles |
-| Arena, online play, live video | Compiles |
-| Camera scoring, setup of the camera, phone as camera | Compiles |
+Compared in Chromium: page, picture, saved data, speech and vibration calls.
 
-## Browser parts
+| Screen | Phone and desktop, light and dark, both languages | Phone light Turkish, desktop dark English |
+|---|---|---|
+| Home, paused matches | x | |
+| Match setup, players, starter (random, bull-off) | x | |
+| Result, leg table, chart, map of doubles, rematch | x | |
+| Profile, sign in form, country, picture, friends | x | |
+| Statistics, history, settings | x | |
+| Arena, messages, notifications, page of a friend | x | |
+| Game: X01, cricket, six training games, dialogs, undo, bots | | x |
+| Training the board, camera screens, online page | | x |
 
-| Part | State |
-|---|---|
-| Voice, vibration, start animation, confetti | Compiles |
-| Offline copy (service worker) | List of files is made by the build; not tried |
-| Hooks of the Android and desktop apps | Compiles |
+Together: an online match with undo and a camera link, old against new in both directions, through a stand-in for the server.
 
-## Not done
+## Differences on purpose
 
-- Opening the app in a browser and comparing each screen with the JavaScript version (phone and desktop, dark and light, both languages)
-- The same saved data opened in both versions in a browser, in both directions
-- A match and a camera link between the old and the new version, with a local stand-in for the server
-- Offline start, and the site under `/ninedarter/`
-- Start time
+- Adding a new player in the player list keeps what was already picked, and picks the new one. The JavaScript version loses the choice.
+- The page of a friend shows the country in the language of the app at once. The JavaScript version can show it in Turkish first.
+
+## Not tried
+
+- A real camera and real darts, a real phone, Safari and Firefox
+- The real server: signing in and up, friends, messages, live video between two networks
+- Voice by ear, vibration by hand
+- The Android and desktop apps with this version, and their updates

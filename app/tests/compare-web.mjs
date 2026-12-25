@@ -38,7 +38,8 @@ export const snapshot = () => {
     for (const k of ['class', 'style']) if (!a[k]) delete a[k];
     if ('value' in n && n.tagName !== 'BUTTON' && n.tagName !== 'LI') a.value = String(n.value);
     if (n.tagName === 'INPUT') { delete a.checked; if (n.checked) a.checked = ''; }
-    const inner = [...n.childNodes].map(walk).filter((x) => x !== '');
+    const all = [...n.childNodes]; if (n.id === 'app') all.sort((x, y) => (y.className === 'scrim' ? 0 : 1) - (x.className === 'scrim' ? 0 : 1)); // dialogs lie on top wherever Preact puts them
+    const inner = all.map(walk).filter((x) => x !== '');
     const kids = []; for (const k of inner) { if (typeof k === 'string' && typeof kids.at(-1) === 'string') kids[kids.length - 1] += k; else kids.push(k); }
     return [n.tagName.toLowerCase(), Object.fromEntries(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1))), ...kids.map((k) => (typeof k === 'string' ? k.replace(/\s+/g, ' ').trim() : k)).filter((k) => k !== '')];
   };
