@@ -5,18 +5,12 @@ import android.net.Uri;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Answers the page's requests: the app's own files from the APK, the fonts from the network once and from the phone afterwards. */
+/** Answers the page's requests: the app's own files and its fonts from the APK. */
 class Files {
   private final Context ctx;
   Files(Context c) { ctx = c; }
@@ -25,7 +19,7 @@ class Files {
     Uri u = r.getUrl(); String h = u.getHost();
     if (h == null || !"GET".equals(r.getMethod())) return null;
     if (h.equals(MainActivity.HOST)) return own(u);
-    if (h.equals("fonts.googleapis.com") || h.equals("fonts.gstatic.com")) return font(r);
+    if (h.equals("fonts.googleapis.com") || h.equals("fonts.gstatic.com")) return font(u);
     return null;
   }
 
@@ -54,23 +48,10 @@ class Files {
     return "application/octet-stream";
   }
 
-  private WebResourceResponse font(WebResourceRequest r) {
-    String url = r.getUrl().toString(), type = url.contains("googleapis") ? "text/css" : "font/woff2";
-    try {
-      File dir = new File(ctx.getFilesDir(), "fonts"), f = new File(dir, Updater.hex(Updater.sha().digest(url.getBytes("UTF-8"))));
-      if (!f.exists()) {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(8000); c.setReadTimeout(15000);
-        String ua = r.getRequestHeaders().get("User-Agent"); if (ua != null) c.setRequestProperty("User-Agent", ua); // decides which kind of font is sent
-        if (c.getResponseCode() != 200) return null;
-        ByteArrayOutputStream b = new ByteArrayOutputStream(); try (InputStream in = c.getInputStream()) { copy(in, b); }
-        dir.mkdirs(); File t = File.createTempFile("f", null, dir);
-        try (OutputStream o = new FileOutputStream(t)) { b.writeTo(o); }
-        if (!t.renameTo(f)) t.delete();
-        return reply(200, type, new ByteArrayInputStream(b.toByteArray()));
-      }
-      return reply(200, type, new FileInputStream(f));
-    } catch (Exception e) { return null; } // offline and never loaded: the web view shows its own font
+  /** Put there by android/fonts.mjs, named after the SHA-256 of the address. */
+  private WebResourceResponse font(Uri u) {
+    try { return reply(200, u.getHost().equals("fonts.googleapis.com") ? "text/css" : "font/woff2", ctx.getAssets().open("fonts/" + Updater.hex(Updater.sha().digest(u.toString().getBytes("UTF-8"))))); }
+    catch (Exception e) { return null; } // not in the APK: from the network
   }
 
   static void copy(InputStream in, OutputStream out) throws java.io.IOException { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) out.write(b, 0, n); }

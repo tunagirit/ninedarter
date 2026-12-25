@@ -11,7 +11,8 @@ L=0; [ -z "${BASH_REMATCH[4]}" ] || L=$(( $(printf '%d' "'${BASH_REMATCH[4]}") -
 CODE=$(( ((BASH_REMATCH[1] * 100 + BASH_REMATCH[2]) * 100 + BASH_REMATCH[3]) * 30 + L ))
 cp -r android "$W/a"; mkdir -p "$W/assets/www" "$W/gen" "$W/cls"
 cp -r index.html manifest.webmanifest css js icons vendor "$W/assets/www/"
-cp icons/maskable-v3-512.png "$W/a/res/drawable-nodpi/icon.png" 2>/dev/null || { mkdir -p "$W/a/res/drawable-nodpi"; cp icons/maskable-v3-512.png "$W/a/res/drawable-nodpi/icon.png"; }
+node android/fonts.mjs index.html "$W/assets/fonts"
+mkdir -p "$W/a/res/drawable-nodpi"; cp icons/maskable-v3-512.png "$W/a/res/drawable-nodpi/icon.png"
 DBG=
 if [ -n "${TEST:-}" ]; then
   sed -i "s#FROM = \"[^\"]*\"#FROM = \"$TEST\"#" "$W"/a/src/com/renstek/ninedarter/Updater.java

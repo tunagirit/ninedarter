@@ -30,7 +30,8 @@ start(); let ev = await page(); await wait(9000); shot('1-home');
 check('app is drawn', await ev(`return document.querySelector('#app').children.length>0`), await ev(`return navigator.userAgent`));
 check('version', (await ev('return NDApp.version()')) === process.env.WANT);
 check('icon font', await ev(`await document.fonts.ready;return document.fonts.check('24px "Material Symbols Rounded"')&&[...document.fonts].some(f=>f.family.includes('Material')&&f.status==='loaded')`));
-check('screen is not kept on in the menu', !/KEEP_SCREEN_ON/.test(sh(`dumpsys window ${PKG}`).split('mAttrs')[1] || ''));
+const flags = () => sh('dumpsys window windows').split(/Window #\d+ /).find((x) => x.includes(`${PKG}/${PKG}.MainActivity}`))?.match(/^\s+fl=.*$/m)?.[0].trim() || 'no window';
+check('screen is not kept on in the menu', /^fl=/.test(flags()) && !/KEEP_SCREEN_ON/.test(flags()), flags());
 check('server answers', (await ev(`const c=await import('/ninedarter/js/config.js');return (await fetch(c.SUPABASE_URL+'/auth/v1/health',{headers:{apikey:c.SUPABASE_ANON_KEY}})).status`)) === 200);
 check('voices', (await until(() => ev('return JSON.parse(NDApp.voices()).length'), 30)) > 0, await ev(`return [...new Set(JSON.parse(NDApp.voices()).map(v=>v.lang))].filter(l=>/^(tr|en)/.test(l)).join()`));
 await ev(`NDApp.speak('180','tr-TR','');return 1`);
@@ -41,10 +42,10 @@ await until(() => tapText(/while using the app/i), 15); await wait(3000);
 check('camera', (await ev('return window.CAM')) === 'live', String(await ev('return window.CAM')));
 
 // a match keeps the screen on; the back key goes back
-await ev(`const m=await import('/ninedarter/js/match.js'),S=await import('/ninedarter/js/store.js');localStorage.setItem('test-keep','yes');location.hash='#/play/x01';return 1`); await wait(1500); shot('2-setup');
-await ev(`[...document.querySelectorAll('button')].filter(b=>/Başla|Start/.test(b.innerText)).pop()?.click();return 1`); await wait(2500); shot('3-game');
+await ev(`const m=await import('/ninedarter/js/match.js'),S=await import('/ninedarter/js/store.js');localStorage.setItem('test-keep','yes');location.hash='#/play/x01';return 1`); await wait(4000); shot('2-setup'); check('setup page', await ev(`return document.querySelector('.main').innerText.length>100&&!document.querySelector('.nd-splash')`), await ev(`return document.querySelector('.main').innerText.slice(0,80).replace(/\\s+/g,' ')`));
+await ev(`[...document.querySelectorAll('button')].filter(b=>/Başla|Start/.test(b.innerText)).pop()?.click();return 1`); await wait(6000); shot('3-game');
 check('match started', (await ev('return location.hash')) === '#/game', await ev('return location.hash'));
-check('screen stays on in a match', /KEEP_SCREEN_ON/.test(sh('dumpsys window windows')));
+check('screen stays on in a match', /KEEP_SCREEN_ON/.test(flags()), flags());
 sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await wait(2500); shot('4-landscape'); sh('settings put system user_rotation 0'); await wait(1500);
 check('turning keeps the match', (await ev('return location.hash')) === '#/game');
 

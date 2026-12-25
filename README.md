@@ -61,6 +61,9 @@
 ### ▶️ Open the app
 **https://tunagirit.github.io/ninedarter/**
 
+### 🤖 Android app
+**[Download the APK](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 8 or newer). Android asks once to allow installing from your browser. New versions install from inside the app: *Settings → App update*.
+
 ---
 
 <a id="türkçe"></a>
@@ -90,6 +93,9 @@
 
 ### ▶️ Uygulamayı aç
 **https://tunagirit.github.io/ninedarter/**
+
+### 🤖 Android uygulaması
+**[APK'yı indir](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 8 ve üstü). Android, tarayıcından yükleme için bir kez izin ister. Yeni sürümler uygulamanın içinden kurulur: *Ayarlar → Uygulama güncellemesi*.
 
 ---
 
