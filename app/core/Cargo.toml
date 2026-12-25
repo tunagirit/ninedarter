@@ -18,3 +18,7 @@ required-features = ["compare"]
 
 [dependencies]
 implicit-clone = { version = "0.6", optional = true, default-features = false }
+
+[[example]]
+name = "speed"
+crate-type = ["cdylib"]

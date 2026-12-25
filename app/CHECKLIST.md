@@ -48,4 +48,4 @@
 - The same saved data opened in both versions in a browser, in both directions
 - A match and a camera link between the old and the new version, with a local stand-in for the server
 - Offline start, and the site under `/ninedarter/`
-- Start time and speed
+- Start time

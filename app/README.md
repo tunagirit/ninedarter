@@ -44,6 +44,17 @@ A one-button page, after `wasm-bindgen` and `wasm-opt -Oz`:
 
 Yew is also close to Preact (a virtual DOM and components), so each screen could be ported line by line and compared with its original.
 
+## Size and speed against the JavaScript version (1.2.11)
+
+| | JavaScript | Rust |
+|---|---|---|
+| Code to download, gzip, without `vendor/supabase.js` (29 KB in both) | 249 KB in about 50 files | 672 KB in 2 files |
+| Working out an X01 match of 60 visits | 2.3 µs | 10.5 µs |
+| Working out a cricket match of 60 visits | 6.4 µs | 18.3 µs |
+
+The times are from node (`tests/speed.mjs`); the Rust code is built for size. Neither can be felt.
+Finding darts is the same Rust code in both versions. The time to start has not been measured.
+
 ## How a screen is written
 
 One component, `View`, carries everything that has state (`web/src/view.rs`):
