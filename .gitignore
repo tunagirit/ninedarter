@@ -15,3 +15,5 @@ desktop/target/
 desktop/gen/
 out/
 vision/target/
+app/target/
+app/dist/

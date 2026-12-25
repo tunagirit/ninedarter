@@ -1,0 +1,15 @@
+[package]
+name = "nd-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "ninedarter without the screens: rules, bots, statistics, texts, saved data"
+
+[features]
+# the program the comparison with the JavaScript version talks to (tests/compare.mjs)
+compare = []
+
+[[bin]]
+name = "nd-compare"
+path = "src/bin/compare.rs"
+required-features = ["compare"]
