@@ -39,6 +39,7 @@ These open both versions in Chromium (Playwright has to be installed) and need `
 |---|---|
 | `node tests/compare-web.mjs [part of a name]` | Presses the same buttons in both and compares page, picture, saved data, speech and vibration. `--all` takes phone and desktop, light and dark, both languages; `--shots` keeps the pictures in `target/compare`; `FRESH=1` also lists elements that are made anew |
 | `node tests/cross.mjs` | An online match and a camera link between the two versions. `tests/standin.mjs` plays the server, following `../supabase/schema.sql` |
+| `node tests/use.mjs` | Uses the app like a player: a match from an empty device, the other games, backup and restore, and a 301 leg scored by the camera looking at a drawn board |
 | `node tests/site.mjs` | Opening without a network, the same saved data in both versions, time to start |
 
 ## Why Yew

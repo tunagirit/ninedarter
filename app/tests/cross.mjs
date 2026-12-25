@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 const X = await import('../../js/engines/x01.js');
+import { camera as eye, render } from '../../tests/board-sim.js';
 import { server, serve, PEOPLE } from './standin.mjs';
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -61,15 +62,22 @@ async function camera(s, c) {
   await press(A, '.start-bar .btn'); await until('the game', () => active(A));
   await press(A, '.btn:has-text("photo_camera")'); await A.locator('.cam-where .list-item').nth(1).click();
   await until('the link', async () => S.T.cam_links[0]?.status === 'accepted');
+  await C.evaluate(() => { const v = document.createElement('canvas'); v.width = 1280; v.height = 720; const g = v.getContext('2d'); let now = null; window.__show = (b) => { const s = atob(b), d = new Uint8ClampedArray(s.length); for (let i = 0; i < s.length; i++) d[i] = s.charCodeAt(i); now = new ImageData(d, 1280, 720); }; setInterval(() => { if (now) g.putImageData(now, 0, 0); }, 40); navigator.mediaDevices.getUserMedia = async () => v.captureStream(25); });
+  let seed = 1; const cam = eye({ pos: [470, -160, 760], w: 1280, h: 720, roll: 0.04 }), show = (d) => C.evaluate((b) => window.__show(b), Buffer.from(render(cam, d, { ss: 1, noise: 4, shadow: [-0.3, -0.35, 0], seed: ++seed }).data).toString('base64')); // a drawn board
+  await show([]);
   await press(C, '.scrim .btn.filled, .cam-wizard .btn.filled, .dialog .btn.filled');
-  await until('the camera picture', async () => C.locator('.btn:has-text("touch_app")').count()); await press(C, '.btn:has-text("touch_app")');
-  await press(C, '.btn:has-text("play_arrow")');
+  await until('the board on the phone', async () => C.locator('.btn:has-text("play_arrow")').count()); await press(C, '.btn:has-text("play_arrow")');
   const status = await until('the state of the camera on the screen', async () => A.locator('.cam-status, .cam-bar, .cam-panel').first().innerText());
   await until('no dialog left', async () => !(await A.locator('.dialog').count()));
+  await until('ready on the screen', async () => /sports_score/.test(await A.locator('.cam-status').innerText()));
+  const D = [[-5, 103], [5, 103], [-42, -128]].map(([x, y]) => ({ x, y, tilt: [0.03, 0.13] }));
+  for (let i = 1; i <= 3; i++) { await show(D.slice(0, i)); await C.waitForTimeout(1500); }
+  await until('the visit on the screen', async () => (await active(A)).actions.length === 1); assert.deepEqual((await active(A)).actions[0].darts.map((d) => [d.n, d.m]), [[20, 3], [20, 3], [19, 1]]);
+  await show([]); await until('ready again', async () => /sports_score/.test(await A.locator('.cam-status').innerText()));
   await press(C, '.btn.danger, .btn:has-text("videocam_off"), .btn:has-text("link_off")').catch(() => C.goto('about:blank'));
   await until('the end of the link', async () => S.T.cam_links[0].status === 'ended');
   assert.deepEqual([...A.errors, ...C.errors], []);
-  console.log(`camera, screen ${s}, phone ${c}: linked, the board is set, ended ("${status.replace(/\s+/g, ' ').slice(0, 60)}")`);
+  console.log(`camera, screen ${s}, phone ${c}: linked, the board is found, T20 T20 S19 thrown and entered on the screen, ended ("${status.replace(/\s+/g, ' ').slice(0, 60)}")`);
   await A.context().close(); await C.context().close();
 }
 if (process.env.LOOK) { const S = server(), A = await device(S, process.env.LOOK, 0, process.argv[2] || '#/online'); await A.waitForTimeout(500); for (const s of process.argv.slice(3)) { await A.locator(s).first().click(); await A.waitForTimeout(500); } console.log(await A.evaluate(() => [...document.querySelectorAll('button,a,input')].map((e) => `${e.tagName} .${e.className} ${e.textContent.trim().slice(0, 40)}`).join('\n')), A.errors); await browser.close(); process.exit(0); }
