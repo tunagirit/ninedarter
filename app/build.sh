@@ -12,6 +12,7 @@ rm -rf "$tmp" && mkdir -p "$tmp"
 wasm-bindgen --target web --no-typescript --remove-name-section --remove-producers-section --out-dir "$tmp" target/wasm32-unknown-unknown/release/ninedarter.wasm
 if [ "${1:-}" != --fast ]; then
   opt=${WASM_OPT:-$(command -v wasm-opt || echo "npx --yes --package=binaryen@123.0.0 wasm-opt")}
-  $opt --all-features -Oz "$tmp/ninedarter_bg.wasm" -o "$tmp/ninedarter_bg.wasm"
+  # only what every browser of the last years knows; --all-features writes files that browsers refuse
+  $opt --enable-bulk-memory --enable-bulk-memory-opt --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int --enable-multivalue --enable-reference-types -Oz "$tmp/ninedarter_bg.wasm" -o "$tmp/ninedarter_bg.wasm"
 fi
 node tools/site.mjs "$tmp" dist
