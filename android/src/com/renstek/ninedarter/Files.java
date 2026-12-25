@@ -12,6 +12,7 @@ import java.util.Map;
 
 /** Answers the page's requests: the app's own files from the APK. */
 class Files {
+  static final String LATEST = "https://api.github.com/repos/tunagirit/ninedarter/releases/latest";
   private final Context ctx;
   Files(Context c) { ctx = c; }
 
@@ -19,6 +20,10 @@ class Files {
     Uri u = r.getUrl(); String h = u.getHost();
     if (h == null || !"GET".equals(r.getMethod())) return null;
     if (h.equals(MainActivity.HOST)) return own(u);
+    if (Roots.needed() && LATEST.equals(u.toString())) try { // the web view of these phones cannot reach it by itself
+      java.net.HttpURLConnection c = Roots.open(LATEST, ctx.getResources().openRawResource(R.raw.roots));
+      if (c.getResponseCode() == 200) return reply(200, "application/json", c.getInputStream());
+    } catch (Exception e) { android.util.Log.w("ninedarter", "latest", e); }
     return null;
   }
 

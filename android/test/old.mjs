@@ -13,12 +13,12 @@ const tap = async (sel) => { const r = JSON.parse(await ev(`const r=document.que
 const go = async (h, ms = 1300) => { await ev(`location.hash='${h}'`); await wait(ms); }, color = (sel, k = 'backgroundColor') => ev(`return getComputedStyle(document.querySelector('${sel}')).${k}`);
 await cmd('Runtime.enable'); await cmd('Page.enable'); await cmd('Page.navigate', { url: 'http://localhost:8080/ninedarter/' }); await wait(1200); await shot('0-start'); await wait(8000);
 check('app is drawn', await ev("return !!document.querySelector('#app .shell')")); check('camera maths (Rust)', (await ev('return window.ndCameraCheck?.()')) === 9);
-console.log('     old style sheet:', await ev('return !!window.ndOld')); check('colours', /^rgb\(2\d\d/.test(await color('.hero') + await color('body')) || /^rgb\(2\d\d/.test(await color('body')), await color('body') + ' ' + await color('.avatar svg', 'fill')); check('avatar has its colour', !/rgb\(0, 0, 0\)/.test(await color('.avatar svg', 'fill'))); await shot('1-home');
+console.log('     old style sheet:', await ev('return !!window.ndOld')); check('colours', /^(rgb\(2\d\d|oklch\(0\.9)/.test(await color('body')), await color('body') + ' ' + await color('.avatar svg', 'fill')); check('avatar has its colour', !/rgb\(0, 0, 0\)/.test(await color('.avatar svg', 'fill'))); await shot('1-home');
 await go('#/play/x01'); await shot('2-setup'); await tap('.start-bar .btn'); await wait(6500);
 for (const k of ['6', '0', 'Enter']) await cmd('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k === 'Enter' ? k : 'Digit' + k });
 await wait(1200); await shot('3-game'); const g = await ev("return location.hash+' '+document.querySelector('.main').innerText.replace(/\\s+/g,' ').slice(0,110)"); check('a match', /#\/game .*441/.test(g), g);
 check('one card uses the whole width', await ev("const c=document.querySelector('.pcard').getBoundingClientRect(),p=document.querySelector('.players').getBoundingClientRect();return c.width>p.width*.9"));
 await go('#/settings'); await shot('4-settings'); check('theme colours are shown', !/rgba\(0, 0, 0, 0\)/.test(await color('.swatch'))); const was = await color('.btn');
 await ev("document.querySelectorAll('.swatches .swatch')[5].click()"); await wait(700); await shot('5-other-hue'); check('the theme colour can change', (await color('.btn')) !== was, was + ' ' + await color('.btn'));
-await ev("[...document.querySelectorAll('.seg')].find(b=>/Dark/.test(b.innerText)).click()"); await wait(700); await shot('6-dark'); check('dark theme', /^rgb\([1-5]?\d,/.test(await color('body')), await color('body'));
+await ev("[...document.querySelectorAll('.seg')].find(b=>/Dark/.test(b.innerText)).click()"); await wait(700); await shot('6-dark'); check('dark theme', /^(rgb\([1-5]?\d,|oklch\(0\.[12])/.test(await color('body')), await color('body'));
 check('no errors', !errors.length, errors.join(' | ')); p.kill(); process.exit(bad ? 1 : 0);

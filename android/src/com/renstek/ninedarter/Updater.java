@@ -13,7 +13,6 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.security.MessageDigest;
 import org.json.JSONObject;
 
@@ -41,7 +40,7 @@ class Updater {
     new Thread(() -> {
       try {
         File f = new File(a.getCacheDir(), "update.apk"); MessageDigest d = sha();
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(30000);
+        HttpURLConnection c = Roots.open(url, Roots.needed() ? a.getResources().openRawResource(R.raw.roots) : null);
         if (c.getResponseCode() != 200) throw new Exception("http " + c.getResponseCode());
         long all = c.getContentLength(), got = 0; int shown = -1;
         try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(f)) {

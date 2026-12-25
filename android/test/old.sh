@@ -20,23 +20,31 @@ phone() { # API CONSOLE-PORT
   echo "Android $(a shell getprop ro.build.version.release | tr -d '\r')"
   for i in 1 2 3; do a install -r old-s.apk 2>&1 | tail -1 | tee e/i$A.txt; grep -q Success e/i$A.txt && break; sleep 8; done
   grep -q Success e/i$A.txt; ok "installs with our own signature" $?
-  a push probe.dex /data/local/tmp/probe.dex >/dev/null 2>&1
-  a shell "CLASSPATH=/data/local/tmp/probe.dex app_process /system/bin Probe" | tr -d '\r' | cut -c1-200
+  for i in $(seq 20); do a shell ping -c 1 -W 2 github.com 2>&1 | grep -q "bytes from\|1 packets" && break; sleep 3; done
+  a push probe.dex /data/local/tmp/probe.dex >/dev/null 2>&1; a push android/res/raw/roots.pem /data/local/tmp/roots.pem >/dev/null 2>&1
+  a shell "CLASSPATH=/data/local/tmp/probe.dex app_process /system/bin com.renstek.ninedarter.Probe" | tr -d '\r' | cut -c1-200
   a logcat -c; a shell am start -W -n com.renstek.ninedarter/.MainActivity | tr -d '\r' | grep -E "Status|Error"; sleep 15; a exec-out screencap -p > shots/api$A.png
   a shell ps | grep -q com.renstek.ninedarter; ok "app is running" $?
+  a logcat -d | tr -d '\r' | grep -E "ActivityManager.*ninedarter|AndroidRuntime.*(ninedarter|Caused)" | cut -c1-220 | tail -8
   a shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; a shell cat /sdcard/u.xml | tr -d '\r' | grep -oE '(text|content-desc)="[^"]{3,}"' | sort -u | head -8 | tee e/t$A.txt
-  grep -qiE "too old|needs (Chrome|Android)" e/t$A.txt; ok "says what to update" $?
-  ! a logcat -d | tr -d '\r' | grep -E "FATAL|VerifyError|NoSuchMethodError" -A8 | cut -c1-240 | grep . ; ok "no crash" $?
+  grep -qiE "too old|needs (Chrome|Android)" e/t$A.txt; R=$?; if [ $A = 21 ]; then echo "     see the picture: Android 5.0 does not tell what a page says"; else ok "says what to update" $R; fi
+  ! a logcat -d | tr -d '\r' | grep -E "Process: com.renstek|VerifyError.*renstek|NoSuchMethodError" -A8 | cut -c1-240 | grep . ; ok "no crash" $?
   a emu kill >/dev/null
 }
 engine android5 920003 9301 & PIDS+=($!); engine android6 1036826 9302 & PIDS+=($!); engine android7 1204232 9303 & PIDS+=($!)
 # the servers the app talks to outside the web view (updates), with the certificates of the phone
-mkdir -p pr; cat > pr/Probe.java <<'J'
-public class Probe { public static void main(String[] a) { for (String u : new String[] { "https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk", "https://tunagirit.github.io/ninedarter/" })
-  try { java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection(); c.setConnectTimeout(15000); c.setReadTimeout(15000); int r = c.getResponseCode(); System.out.println((r == 200 ? "ok   " : "FAIL ") + r + " " + c.getContentLength() + " bytes " + c.getURL().getHost()); }
-  catch (Throwable e) { System.out.println("FAIL " + u + " " + e); } System.exit(0); } }
+mkdir -p pr/com/renstek/ninedarter; cat > pr/Probe.java <<'J'
+package com.renstek.ninedarter;
+public class Probe { public static void main(String[] a) { for (String u : new String[] { "https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk", "https://api.github.com/repos/tunagirit/ninedarter" })
+  try { java.net.HttpURLConnection c = Roots.open(u, Roots.needed() ? new java.io.FileInputStream("/data/local/tmp/roots.pem") : null); int r = c.getResponseCode(); System.out.println((r == 200 ? "ok   " : "FAIL ") + r + " " + c.getContentLength() + " bytes " + c.getURL().getHost()); }
+  catch (Throwable e) { System.out.println("FAIL " + u + " " + e); }
+  for (String u : new String[] { "https://expired.badssl.com/", "https://self-signed.badssl.com/", "https://wrong.host.badssl.com/" })
+  try { Roots.open(u, new java.io.FileInputStream("/data/local/tmp/roots.pem")).getResponseCode(); System.out.println("FAIL accepted " + u); }
+  catch (Throwable e) { System.out.println((e instanceof javax.net.ssl.SSLException || e instanceof java.io.IOException && String.valueOf(e.getMessage()).contains("ostname") ? "ok   refused " : "     no answer ") + u); }
+  System.exit(0); } }
 J
-javac -nowarn --release 11 -cp "$JAR" -d pr pr/Probe.java && "$BT/d8" --min-api 21 --lib "$JAR" --output pr pr/Probe.class && mv pr/classes.dex probe.dex
+printf 'package com.renstek.ninedarter; class Files { static void copy(java.io.InputStream i, java.io.OutputStream o) throws java.io.IOException { byte[] b = new byte[65536]; int n; while ((n = i.read(b)) > 0) o.write(b, 0, n); } }' > pr/Files.java
+javac -nowarn --release 11 -cp "$JAR" -d pr pr/Probe.java pr/Files.java android/src/com/renstek/ninedarter/Roots.java && "$BT/d8" --min-api 21 --lib "$JAR" --output pr $(find pr -name '*.class') && mv pr/classes.dex probe.dex
 bash android/build.sh old.apk; openssl req -x509 -newkey rsa:2048 -nodes -keyout t.key -out t.crt -days 30 -subj /CN=test 2>/dev/null
 node android/sign.mjs old.apk old-s.apk t.key t.crt; { "$BT/apksigner" verify --verbose old-s.apk && echo "ok   signature for Android 5 and newer" || echo "FAIL signature"; } > e/sign.txt 2>&1
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -44,6 +52,6 @@ export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
 sdkmanager --install emulator "system-images;android-21;google_apis;x86_64" "system-images;android-23;google_apis;x86_64" "system-images;android-25;google_apis;x86_64" </dev/null >/dev/null 2>&1
 adb start-server >/dev/null 2>&1
 for p in "${PIDS[@]}"; do wait $p; done
-(phone 21 5554) & P1=$!; (phone 23 5556) & P2=$!; wait $P1 $P2; (phone 25 5558) & wait $!
+for p in "21 5554" "23 5556" "25 5558"; do (phone $p) & wait $!; done # one after the other: two at once made the emulated Android itself crash
 kill $WEB; for f in e/*.txt; do case $f in e/i*|e/t*) ;; *) echo "=== ${f#e/}"; cut -c1-300 $f;; esac; done
 ! grep -hE "^FAIL" e/*.txt >/dev/null
