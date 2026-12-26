@@ -36,9 +36,21 @@ fn era(major: u64, minor: u64) -> bool {
     major == 0 && minor > 0
 }
 
+/// Renstek Launcher writes where it is to %APPDATA%\Renstek\launcher.json. While that program exists it does the updates, not this app.
+fn has_launcher(json: &str) -> bool {
+    serde_json::from_str::<Value>(json).ok().and_then(|v| Some(std::path::Path::new(v.get("exe")?.as_str()?).is_file())) == Some(true)
+}
+fn launcher() -> bool {
+    cfg!(all(windows, not(feature = "selftest")))
+        && std::env::var_os("APPDATA").and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join("Renstek").join("launcher.json")).ok()).is_some_and(|t| has_launcher(&t))
+}
+
 /// Asks the project's latest release for a newer version. Returns its number.
 #[tauri::command]
 async fn update_check(app: AppHandle, found: State<'_, Found>) -> Result<Option<String>, String> {
+    if launcher() {
+        return Ok(None);
+    }
     let u = app
         .updater_builder()
         .version_comparator(|now, new| {
@@ -168,7 +180,7 @@ fn main() {
     #[cfg(feature = "selftest")]
     let b = b.invoke_handler(tauri::generate_handler![update_check, update_install, save, open, keep_awake, speak, report]);
     b.setup(|app| {
-        let about = json!({ "version": shown(&app.package_info().version.to_string()), "os": std::env::consts::OS });
+        let about = json!({ "version": shown(&app.package_info().version.to_string()), "os": std::env::consts::OS, "launcher": launcher() });
         #[allow(unused_mut)]
         let mut script = format!("window.NDDesk={{...{about},call:(c,a)=>window.__TAURI_INTERNALS__.invoke(c,a)}};");
         #[cfg(feature = "selftest")]
@@ -187,4 +199,16 @@ fn main() {
     })
     .run(tauri::generate_context!())
     .expect("ninedarter could not start");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn launcher_counts_only_while_it_exists() {
+        let exe = std::env::current_exe().unwrap();
+        assert!(has_launcher(&json!({ "exe": exe, "apps": [] }).to_string()));
+        assert!(!has_launcher(&json!({ "exe": exe.with_file_name("gone.exe") }).to_string()));
+        assert!(!has_launcher("{}") && !has_launcher("") && !has_launcher("{\"exe\":\"\"}"));
+    }
 }

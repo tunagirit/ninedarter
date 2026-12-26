@@ -1,10 +1,12 @@
-// v1.2.9: the desktop app (desktop/, Rust). window.NDDesk = { version, os, call(command, args) }.
+// v1.2.9: the desktop app (desktop/, Rust). window.NDDesk = { version, os, launcher, call(command, args) }.
 export const desk = globalThis.NDDesk || null;
 // v1.2.8: the Android app (android/). There the page runs inside the APK and window.NDApp does what a browser would do.
 export const app = globalThis.NDApp || null;
 /** Running inside one of the apps, not in a browser */
 export const inApp = !!(app || desk);
 export const appVersion = () => (app ? app.version() : desk?.version);
+/** Renstek Launcher is on this computer: it does the updates */
+export const byLauncher = !!desk?.launcher;
 const tell = (detail) => dispatchEvent(new CustomEvent('nd-native', { detail }));
 /** Events from the app: { type: 'update' | 'voices' | 'saved' | 'saveFail', ... } */
 export function onApp(fn) { const f = (e) => fn(e.detail); addEventListener('nd-native', f); return () => removeEventListener('nd-native', f); }
