@@ -54,7 +54,7 @@
 | 👥 **Friends** | Account, profile photo, cloud sync, friends, shared match history, messages and notifications. |
 | 🌍 **Online play** | Play X01 or Cricket against anyone in the world: quick match, your own rules, or invite a friend. Both can show their board live while throwing (optional, no sound, nothing is recorded). Lost connection? The match goes on where it was. |
 | 📷 **Automatic camera scoring** (beta) | Point your phone at the board: it finds the board, counts your darts and passes the turn when you pull them. The camera picture is processed on the device; for signed-in players the cropped board picture of some darts is sent to improve the detection and can be deleted in the settings. Correcting a dart teaches it, and **Settings → Train the board** lets you throw just to improve the detection. |
-| 🗣️ **Caller** | Checkout hints and a voice that calls your scores — *“One hundred and eighty!”* |
+| 🗣️ **Caller** | Checkout hints and a recorded referee that calls your scores, in Turkish or English — *“One hundred and eighty!”* |
 | 🎨 **Design** | Material 3 Expressive: dynamic colour, expressive shapes, spring motion, light & dark themes. |
 | 📴 **Offline** | Install it as an app; it works without internet and without an account. |
 

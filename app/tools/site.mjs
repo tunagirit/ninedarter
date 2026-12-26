@@ -19,7 +19,7 @@ const swap = (text, a, b) => {
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, 'vendor'), { recursive: true });
-for (const d of ['css', 'fonts', 'icons']) cpSync(join(root, d), join(dist, d), { recursive: true });
+for (const d of ['css', 'fonts', 'icons', 'caller']) cpSync(join(root, d), join(dist, d), { recursive: true });
 for (const f of ['manifest.webmanifest', 'vendor/supabase.js']) cpSync(join(root, f), join(dist, f));
 const made = ['ninedarter.js', 'ninedarter_bg.wasm'], code = createHash('sha256');
 for (const f of made) { cpSync(join(from, f), join(dist, f)); code.update(readFileSync(join(dist, f))); }

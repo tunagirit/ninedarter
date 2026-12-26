@@ -8,7 +8,7 @@ use crate::{native, voice};
 use nd_core::i18n::{is_tr, t, tv};
 use nd_core::{json::J, numbers::fixed, state};
 use wasm_bindgen::prelude::*;
-use web_sys::{HtmlAnchorElement, HtmlInputElement, HtmlSelectElement};
+use web_sys::{HtmlAnchorElement, HtmlInputElement};
 use yew::prelude::*;
 
 const HUES: [i64; 10] = [50, 25, 350, 320, 285, 250, 220, 180, 150, 95];
@@ -171,28 +171,27 @@ pub fn settings() -> Html {
         c.store();
         c.listen(&js::window(), "nd-installable", move |_| c.draw());
         c.listen(&js::window(), "nd-native", move |e| match native::detail(&e)["type"].s() {
-            "voices" => c.draw(),
             "saved" => snack(t("upd.saved")),
             "saveFail" => snack(t("upd.saveFail")),
             _ => {}
         });
-        let clock = c.timer(); // the browser knows its voices a little later
-        c.watch(|| state::setting("lang"), move |_| clock.set(400, move || c.draw()));
         move || {
             let st = state::get();
             let s = &st["settings"];
             let toggle = |k: &'static str, label: &'static str| switch(s[k].yes(), t(label), move |v| set(k, v));
             let words = |l: &[(&str, &str)]| l.iter().map(|(v, k)| opt(v.to_string(), t(k))).collect::<Vec<_>>();
             let text = |k: &str| s[k].text();
-            let voices = voice::available(s["lang"].s());
             let (hue, there, learned) = (s["hue"].n(), installed(), s["camLearn3"].len());
             let caller = move |v: bool| {
                 set("caller", v);
                 if v {
-                    later(50, || voice::speak(if is_tr() { "Yüz seksen!" } else { "One hundred and eighty!" }));
+                    later(50, || voice::call(voice::Call::Score(180)));
                 }
             };
-            let pick_voice = |e: Event| set("callerVoice", e.target_unchecked_into::<HtmlSelectElement>().value());
+            let referee = |v: String| {
+                set("callerLang", v);
+                later(50, || voice::call(voice::Call::Score(180)));
+            };
             let small = |label: &str, to: &'static str| btn("filled xs", "", t(label), move || go(to));
             html! {
                 <div class="screen-enter stack">
@@ -227,9 +226,9 @@ pub fn settings() -> Html {
                     {heading("settings.game")}
                     <div class="list">
                         {row("record_voice_over", t("settings.caller"), t("settings.callerSub"), switch(s["caller"].yes(), t("settings.caller"), caller))}
-                        if s["caller"].yes() && voices.len() > 1 {
-                            <div class="setting">{icon("graphic_eq")}<select class="textfield grow" style="height:44px" onchange={pick_voice}>
-                                <option value="" selected={s["callerVoice"].no()}>{t("settings.defaultVoice")}</option>{ for voices.iter().map(|(name, _)| html! { <option value={name.clone()} selected={s["callerVoice"].s() == name}>{name}</option> }) }</select></div>
+                        if s["caller"].yes() {
+                            <div class="setting" style="flex-wrap:wrap">{icon("graphic_eq")}<div class="grow title-s">{t("settings.referee")}</div>
+                                {seg("s", &voice::language().to_string(), vec![opt("tr".to_string(), t("settings.refereeTr")), opt("en".into(), t("settings.refereeEn"))], referee)}</div>
                         }
                         {row("vibration", t("settings.vibrate"), "", toggle("vibrate", "settings.vibrate"))}
                         {row("lightbulb", t("settings.hints"), t("settings.hintsSub"), toggle("hints", "settings.hints"))}
