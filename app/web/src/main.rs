@@ -21,7 +21,7 @@ use view::*;
 use wasm_bindgen::{prelude::*, JsCast};
 use yew::prelude::*;
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"), ".", env!("CARGO_PKG_VERSION_PATCH"), env!("CARGO_PKG_VERSION_PRE"));
 
 struct NavItem(&'static str, &'static str, &'static str);
 const NAV: [NavItem; 4] = [NavItem("", "target", "nav.play"), NavItem("profile", "account_circle", "nav.profile"), NavItem("arena", "stadium", "nav.arena"), NavItem("settings", "settings", "nav.settings")];

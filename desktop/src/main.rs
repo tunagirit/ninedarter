@@ -23,11 +23,19 @@ fn tell(app: &AppHandle, detail: Value) {
     }
 }
 
+/// 1.3.3+1 is shown as 1.3.3a, see build.sh
+fn shown(version: &str) -> String {
+    match version.split_once('+') {
+        Some((v, n)) => format!("{v}{}", n.parse::<u8>().ok().filter(|n| (1..=26).contains(n)).map_or(' ', |n| char::from(b'`' + n))).trim_end().into(),
+        None => version.into(),
+    }
+}
+
 /// Asks the project's latest release for a newer version. Returns its number.
 #[tauri::command]
 async fn update_check(app: AppHandle, found: State<'_, Found>) -> Result<Option<String>, String> {
     let u = app.updater().map_err(text)?.check().await.map_err(text)?;
-    let version = u.as_ref().map(|u| u.version.clone());
+    let version = u.as_ref().map(|u| shown(&u.version));
     *found.0.lock().unwrap() = u;
     Ok(version)
 }
@@ -145,7 +153,7 @@ fn main() {
     #[cfg(feature = "selftest")]
     let b = b.invoke_handler(tauri::generate_handler![update_check, update_install, save, open, keep_awake, speak, report]);
     b.setup(|app| {
-        let about = json!({ "version": app.package_info().version.to_string(), "os": std::env::consts::OS });
+        let about = json!({ "version": shown(&app.package_info().version.to_string()), "os": std::env::consts::OS });
         #[allow(unused_mut)]
         let mut script = format!("window.NDDesk={{...{about},call:(c,a)=>window.__TAURI_INTERNALS__.invoke(c,a)}};");
         #[cfg(feature = "selftest")]

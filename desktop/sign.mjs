@@ -11,7 +11,8 @@ export function signature(data, key, comment) {
   const s = sign(null, createHash('blake2b512').update(data).digest(), key);
   return b64(`untrusted comment: signature of ninedarter\n${b64('ED', id(key), s)}\ntrusted comment: ${comment}\n${b64(sign(null, Buffer.concat([s, Buffer.from(comment)]), key))}\n`);
 }
-const [, , what, file, version, url, dir] = process.argv;
+const [, , what, file, shown, url, dir] = process.argv;
+const version = shown?.replace(/[a-z]$/, (c) => '+' + (c.charCodeAt(0) - 96)); // 1.3.3a is 1.3.3+1 for the updater, see build.sh
 if (what === 'key') {
   const { privateKey } = generateKeyPairSync('ed25519'); fs.writeFileSync(file, privateKey.export({ type: 'pkcs8', format: 'pem' }), { flag: 'wx', mode: 0o600 });
   console.log(publicKey(privateKey));

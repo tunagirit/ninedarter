@@ -4,6 +4,7 @@ import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'
 const kind = process.argv[2] || process.platform, rep = path.join(fs.realpathSync(os.tmpdir()), 'nd-report.txt'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const run = (c, ...a) => execFileSync(c, a, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
 fs.rmSync(rep, { force: true });
+const NEW = JSON.parse(fs.readFileSync('t/new/latest.json', 'utf8')).version, same = (v) => v.replace('+', '.') === NEW.replace('+', '.'); // Windows writes 1.3.3.1
 let spoiled = false; // the first download has one changed byte, the next ones are right
 http.createServer((q, r) => {
   const f = 't/new/' + path.basename(q.url); if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
@@ -25,7 +26,7 @@ if (kind === 'win32') {
   run('sudo', 'apt-get', 'install', '-y', path.resolve('t/old/ninedarter-linux.deb')); start('ninedarter'); installed = () => run('dpkg-query', '-W', '-f', '${Version}', 'ninedarter');
 } else {
   fs.mkdirSync('app', { recursive: true }); fs.copyFileSync('t/old/ninedarter-linux.AppImage', 'app/ninedarter.AppImage'); fs.chmodSync('app/ninedarter.AppImage', 0o755); start(path.resolve('app/ninedarter.AppImage'));
-  installed = () => (fs.readFileSync('app/ninedarter.AppImage').equals(fs.readFileSync('t/new/ninedarter-linux.AppImage')) ? '9.0.0' : 'old file');
+  installed = () => (fs.readFileSync('app/ninedarter.AppImage').equals(fs.readFileSync('t/new/ninedarter-linux.AppImage')) ? NEW : 'old file');
 }
 const shot = (n) => { const f = path.resolve(`shots/${kind}-${n}.png`); try {
   if (kind === 'darwin') run('screencapture', '-x', f); else if (kind === 'win32') run('powershell', '-NoProfile', '-Command', `Add-Type -A System.Windows.Forms,System.Drawing;$b=[Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object Drawing.Bitmap $b.Width,$b.Height;[Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size);$i.Save('${f}')`); else run('import', '-window', 'root', f);
@@ -37,5 +38,5 @@ for (let i = 0; i < 480 && !ends; i++) {
   for (; seen < l.length; seen++) { console.log(`${kind}: ${l[seen]}`); if (l[seen].startsWith('FAIL')) bad++; if (l[seen].startsWith('shot ')) shot(l[seen].slice(5)); if (l[seen] === 'end') ends = true; }
 }
 if (!ends) { shot('stuck'); console.log(`${kind}: FAIL no end`); bad++; }
-const v = installed(); console.log(`${kind}: ${v === '9.0.0' ? 'ok  ' : 'FAIL'} installed file is new ${v}`); if (v !== '9.0.0') bad++;
+const v = installed(); console.log(`${kind}: ${same(v) ? 'ok  ' : 'FAIL'} installed file is new ${v}`); if (!same(v)) bad++;
 console.log(`${kind}: ${bad ? bad + ' FAILED' : 'ALL OK'}`); process.exit(bad ? 1 : 0);

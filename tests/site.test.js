@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const at = (f) => new URL('../' + f, import.meta.url), read = (f) => fs.readFileSync(at(f), 'utf8').replace(/\r/g, '');
-const version = read('app/web/Cargo.toml').match(/^version = "([^"]+)"/m)[1];
+const version = read('app/web/Cargo.toml').match(/^version = "([^"]+)"/m)[1].replace('-', '');
 
 test('site bu kaynaktan derlendi (değilse: bash app/build.sh)', () => {
   assert.equal(execFileSync(process.execPath, [fileURLToPath(at('app/tools/sources.mjs'))], { encoding: 'utf8' }).trim(), read('app/built.txt').trim());

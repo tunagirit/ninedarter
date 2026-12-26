@@ -129,10 +129,10 @@ function __wbg_get_imports() {
             const ret = arg0.classList;
             return ret;
         },
-        __wbg_clearInterval_7624c69ae0babf1c: function(arg0) {
+        __wbg_clearInterval_a2825c1fd0d343df: function(arg0) {
             clearInterval(arg0);
         },
-        __wbg_clearTimeout_9b341ec2c1e588eb: function(arg0) {
+        __wbg_clearTimeout_59cf631bd85d000c: function(arg0) {
             clearTimeout(arg0);
         },
         __wbg_click_e752e8ab8f11b843: function(arg0) {
@@ -736,7 +736,7 @@ function __wbg_get_imports() {
         __wbg_setAttribute_5fe717852975bc3c: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4) {
             arg0.setAttribute(getStringFromWasm0(arg1, arg2), getStringFromWasm0(arg3, arg4));
         }, arguments); },
-        __wbg_setInterval_20569bf539221afc: function(arg0, arg1) {
+        __wbg_setInterval_6063550465c07642: function(arg0, arg1) {
             const ret = setInterval(arg0, arg1);
             return ret;
         },
@@ -749,7 +749,7 @@ function __wbg_get_imports() {
         __wbg_setProperty_7aa282a8694fc8fb: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4) {
             arg0.setProperty(getStringFromWasm0(arg1, arg2), getStringFromWasm0(arg3, arg4));
         }, arguments); },
-        __wbg_setTimeout_427d554d561d4382: function(arg0, arg1) {
+        __wbg_setTimeout_7bca95c1e709a948: function(arg0, arg1) {
             const ret = setTimeout(arg0, arg1);
             return ret;
         },

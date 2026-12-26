@@ -164,6 +164,14 @@ pub struct Zoom {
     pub max: f64,
     pub step: f64,
     pub value: f64,
+    /// The camera cannot zoom itself: the app enlarges the middle of the picture.
+    pub soft: bool,
+}
+impl Zoom {
+    /// What the camera calls "not enlarged": 1 on a phone, often 100 on a computer
+    pub fn one(&self) -> f64 {
+        if self.min > 10.0 { self.min } else { 1.0 }
+    }
 }
 #[derive(Clone, PartialEq, Default)]
 pub struct Opened {
@@ -171,7 +179,7 @@ pub struct Opened {
     /// (id, name)
     pub cams: Vec<(String, String)>,
     pub torch: bool,
-    pub zoom: Option<Zoom>,
+    pub zoom: Zoom,
 }
 /// None: closed or switched while the permission question was open
 pub async fn open_camera(device: &str) -> Result<Option<Opened>, JsValue> {
@@ -248,16 +256,25 @@ async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
             s.error = None;
         });
     }
-    let ask = |k: &str| js::call(&track, k, &[]).map_or(J::Null, |v| js::to_j(&v));
-    let (caps, now) = (ask("getCapabilities"), ask("getSettings"));
+    let ask = |k: &str| js::call(&track, k, &[]).unwrap_or(JsValue::UNDEFINED);
+    let (caps, now) = (ask("getCapabilities"), js::to_j(&ask("getSettings")));
     let mut cams = vec![];
     if let Ok(l) = js::wait(js::call(&js::navigator("mediaDevices"), "enumerateDevices", &[])).await {
         let text = |d: &JsValue, k: &str| js::get(d, k).as_string().unwrap_or_default();
         cams = js_sys::Array::from(&l).iter().filter(|d| text(d, "kind") == "videoinput").map(|d| (text(&d, "deviceId"), text(&d, "label"))).collect();
     }
-    let z = &caps["zoom"];
-    let zoom = (z["max"].n() > z["min"].n()).then(|| Zoom { min: z["min"].n(), max: z["max"].n().min(5.0), step: z["step"].or_no(0.1).n(), value: now["zoom"].or_no(1).n() });
-    Ok(Some(Opened { id: now["deviceId"].or_no(device).text(), cams, torch: caps["torch"].yes(), zoom }))
+    // read one by one: in some engines the range is an object that JSON writes as {}
+    let range = js::get(&caps, "zoom");
+    let z = |k: &str| js::get(&range, k).as_f64().unwrap_or(0.0);
+    let zoom = if z("max") > z("min") {
+        let mut r = Zoom { min: z("min"), max: z("max"), step: if z("step") > 0.0 { z("step") } else { 0.1 }, ..Zoom::default() };
+        r.max = r.max.min(5.0 * r.one());
+        r.value = now["zoom"].or_no(r.one()).n();
+        r
+    } else {
+        Zoom { min: 1.0, max: 4.0, step: 0.1, value: 1.0, soft: true }
+    };
+    Ok(Some(Opened { id: now["deviceId"].or_no(device).text(), cams, torch: js::get(&caps, "torch").is_truthy(), zoom }))
 }
 /// Light and zoom
 pub fn cam_option(o: J) {
@@ -354,8 +371,14 @@ fn cut(v: &HtmlVideoElement, paper: usize, [x, y, w, h]: [f64; 4]) -> Option<Fra
 }
 /// One complete camera frame
 pub fn grab() -> Option<Frame> {
+    grab_middle(1.0).map(|f| f.0)
+}
+/// The middle of the camera frame, `zoom` times smaller than all of it, and where it begins
+pub fn grab_middle(zoom: f64) -> Option<(Frame, (f64, f64))> {
     let v = cam_video().filter(|v| v.video_width() > 0)?;
-    cut(&v, 0, [0.0, 0.0, f64::from(v.video_width()), f64::from(v.video_height())])
+    let (w, h) = (f64::from(v.video_width()), f64::from(v.video_height()));
+    let (x, y) = ((w * (1.0 - 1.0 / zoom) / 2.0).floor(), (h * (1.0 - 1.0 / zoom) / 2.0).floor());
+    cut(&v, 0, [x, y, w - 2.0 * x, h - 2.0 * y]).map(|f| (f, (x, y)))
 }
 
 // ---------- scoring ----------

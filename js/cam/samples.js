@@ -6,7 +6,7 @@ import { getState, update } from '../store.js';
 import { sb } from '../cloud.js';
 
 const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-const PRIOR_N = 12, KEEP = 60, APP = '1.3.3';
+const PRIOR_N = 12, KEEP = 60, APP = '1.3.3a';
 /** Pictures the server keeps per player (cam_files_ok in schema.sql). */
 export const MAX_PICTURES = 300;
 

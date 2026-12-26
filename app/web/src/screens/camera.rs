@@ -192,7 +192,7 @@ impl Wizard {
             self.h.shown.set(None);
             match cam::open_camera(&id).await {
                 Ok(Some(i)) => {
-                    self.zoom.set(i.zoom.as_ref().map_or(1.0, |z| z.value));
+                    self.zoom.set(i.zoom.value);
                     self.info.set(Some(i));
                     self.torch.set(false);
                     self.step.set(Step::Aim);
@@ -213,7 +213,7 @@ impl Wizard {
     }
     /// A board that looks small is brought closer with the zoom of the camera: more detail, more exact tips.
     fn closer(&self, p: &Pts, (w, h): P) -> bool {
-        let (Some(z), Some(m)) = (self.info.get().and_then(|i| i.zoom), from_corners(p)) else { return false };
+        let (Some(z), Some(m)) = (self.info.get().map(|i| i.zoom).filter(|z| !z.soft), from_corners(p)) else { return false };
         if self.h.zoomed.replace(true) {
             return false;
         }
@@ -222,8 +222,8 @@ impl Wizard {
             let q = project(&m, a.sin() * 250.0, a.cos() * 250.0);
             k.min(w * 0.49 / (q.0 - w / 2.0).abs()).min(h * 0.49 / (q.1 - h / 2.0).abs())
         });
-        let now = if z.value > 0.0 { z.value } else { 1.0 };
-        let v = z.max.min(3.0).min(now * k);
+        let now = if z.value > 0.0 { z.value } else { z.one() };
+        let v = z.max.min(3.0 * z.one()).min(now * k);
         if v < now * 1.2 {
             return false;
         }
@@ -232,7 +232,20 @@ impl Wizard {
     }
     fn set_zoom(&self, v: f64) {
         self.zoom.set(v);
-        cam::cam_option(J::obj().with("zoom", v));
+        if !self.info.with(|i| i.as_ref().is_some_and(|i| i.zoom.soft)) {
+            cam::cam_option(J::obj().with("zoom", v));
+        }
+    }
+    /// The slider: the board is not taken while a finger is still on it.
+    fn slide(&self, v: f64) {
+        self.h.hits.set(0);
+        self.h.zoomed.set(true);
+        self.hold.set(0);
+        self.set_zoom(v);
+    }
+    /// How much the app itself enlarges the picture (1: the camera does it)
+    fn enlarged(&self) -> f64 {
+        if self.info.with(|i| i.as_ref().is_some_and(|i| i.zoom.soft)) { self.zoom.get().max(1.0) } else { 1.0 }
     }
     /// Hands-free: look for the board, wait until the phone is let go and stands still, start. Any movement starts the wait again.
     fn look(&self) {
@@ -240,21 +253,24 @@ impl Wizard {
         if self.step.get() != Step::Aim || self.info.with(Option::is_none) || h.started.get() {
             return;
         }
-        let Some(img) = cam::grab() else { return };
-        let (im, dim) = (img.image(), (f64::from(img.w), f64::from(img.h)));
-        let old = h.pts.get();
+        let (Some((img, from)), Some(dim)) = (cam::grab_middle(self.enlarged()), video_size()) else { return };
+        let im = img.image();
+        let part = (f64::from(img.w), f64::from(img.h));
+        let old = h.pts.get().map(|p| p.map(|q| (q.0 - from.0, q.1 - from.1)));
         let r = old.map(|p| snap_corners(&im, &p, &[4.0, 2.0, 1.0, 0.4])).filter(|r| r.score >= f64::max(0.5, h.score.get() * 0.88));
-        let r = r.or_else(|| find_board(&im).filter(|f| f.score > 0.5 && valid(&f.pts, dim)).map(|f| snap_corners(&im, &f.pts, &STEPS)));
-        let Some((r, m)) = r.filter(|r| valid(&r.pts, dim)).and_then(|r| from_corners(&r.pts).map(|m| (r, m))) else { return self.lose() };
+        let r = r.or_else(|| find_board(&im).filter(|f| f.score > 0.5 && valid(&f.pts, part)).map(|f| snap_corners(&im, &f.pts, &STEPS)));
+        let Some(r) = r.filter(|r| valid(&r.pts, part)) else { return self.lose() };
         let still = old.is_some_and(|p| fit_shift(&p, &r.pts) < 1.6);
+        let pts = r.pts.map(|q| (q.0 + from.0, q.1 + from.1)); // in the complete picture, as the scoring needs them
+        let Some(m) = from_corners(&pts) else { return self.lose() };
         h.score.set(r.score);
-        h.pts.set(Some(r.pts));
+        h.pts.set(Some(pts));
         h.hits.set(if still && r.score > 0.55 { h.hits.get() + 1 } else { 0 });
-        if h.hits.get() == 2 && self.closer(&r.pts, dim) {
+        if h.hits.get() == 2 && self.closer(&pts, dim) {
             h.hits.set(0);
             h.pts.set(None);
         }
-        self.found.set(Some(camera_pose(&m, img.w as usize, img.h as usize).angle));
+        self.found.set(Some(camera_pose(&m, dim.0 as usize, dim.1 as usize).angle));
         self.hold.set(h.hits.get());
         if h.hits.get() >= STEADY {
             self.begin();
@@ -281,7 +297,7 @@ impl Wizard {
             h.focus.set(Some((m, p.iter().map(|q| far(*q, m)).fold(0.0, f64::max))));
         } else {
             // nothing found yet: the last setup or a guess, on the whole picture
-            let (c, q) = (state::setting("camCal"), w.min(ht) * 0.32 / r::DOUBLE_OUT);
+            let (c, q) = (state::setting("camCal"), w.min(ht) * 0.32 / self.enlarged() / r::DOUBLE_OUT);
             let saved: Option<Pts> = (c["w"].n() == w && c["h"].n() == ht).then(|| c["pts"].a().iter().map(|p| (p["x"].n(), p["y"].n())).collect::<Vec<P>>()).and_then(|l| l.try_into().ok());
             h.pts.set(Some(saved.filter(|p| valid(p, (w, ht))).unwrap_or_else(|| cal_points().map(|p| (w / 2.0 + p.0 * q, ht / 2.0 - p.1 * q)))));
             h.focus.set(None);
@@ -316,7 +332,7 @@ impl Wizard {
         let (h, Some(v), Some((vw, vh)), Some(g)) = (self.h, cam::cam_video(), video_size(), paper(c)) else { return };
         let (k, fitting) = (fit(c), self.step.get() == Step::Fit);
         let (cw, ch) = size(c);
-        let mut z = (cw / vw).min(ch / vh);
+        let mut z = (cw / vw).min(ch / vh) * self.enlarged();
         let (mut ox, mut oy) = ((cw - vw * z) / 2.0, (ch - vh * z) / 2.0);
         if let Some((m, r)) = h.focus.get().filter(|_| fitting) {
             z = z.max(cw.min(ch) / (r * 2.7));
@@ -462,8 +478,8 @@ fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
         };
         let tip = found.map(|a| if a < 15.0 { "cam.angleFlat" } else if a > 58.0 { "cam.angleSteep" } else { "cam.angleGood" });
         let good = tip.is_none_or(|k| k == "cam.angleGood");
-        let zoom = info.as_ref().and_then(|i| i.zoom.clone()).map(|z| html! {
-            <label class="cam-zoom">{icon("zoom_in")}<input type="range" min={z.min.to_string()} max={z.max.to_string()} step={z.step.to_string()} value={w.zoom.get().to_string()} aria-label="Zoom" oninput={typed(move |v| w.set_zoom(v.parse().unwrap_or(1.0)))} /></label>
+        let zoom = info.as_ref().map(|i| i.zoom.clone()).map(|z| html! {
+            <label class="cam-zoom">{icon("zoom_in")}<input type="range" min={z.min.to_string()} max={z.max.to_string()} step={z.step.to_string()} value={w.zoom.get().to_string()} aria-label="Zoom" oninput={typed(move |v| w.slide(v.parse().unwrap_or(1.0)))} /></label>
         }).unwrap_or_default();
         html! { <div class="cam-wiz live">
             <div class="cam-stage"><canvas ref={&canvas} class={if fitting { "drag" } else { "" }} onpointerdown={down} onpointermove={drag} onpointerup={up.clone()} onpointercancel={up}></canvas>

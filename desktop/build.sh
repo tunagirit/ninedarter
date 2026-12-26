@@ -3,8 +3,10 @@
 # TEST=<public key> builds a version that checks itself and updates from this computer; VERSION overrides the version.
 set -euo pipefail
 cd "$(dirname "$0")/.."; mkdir -p "$1"; OUT=$(cd "$1" && pwd)
-V=${VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' app/web/Cargo.toml | head -1)}
-[[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "the desktop updater needs a version like 1.2.9, not $V"; exit 1; }
+V=${VERSION:-$(sed -n 's/^version = "\([^"]*\)".*/\1/p' app/web/Cargo.toml | head -1 | tr -d -)}
+[[ $V =~ ^([0-9]+\.[0-9]+\.[0-9]+)([a-z]?)$ ]] || { echo "bad version $V"; exit 1; }
+# the updater and the installers want numbers only: 1.3.3a is 1.3.3+1 for them, which is newer than 1.3.3 and older than 1.3.4
+[ -z "${BASH_REMATCH[2]}" ] || V="${BASH_REMATCH[1]}+$(( $(printf '%d' "'${BASH_REMATCH[2]}") - 96 ))"
 CLI="npx -y @tauri-apps/cli@2.13.1"
 [ -f desktop/web/index.html ] || node desktop/web.mjs desktop/web
 [ -f desktop/icons/icon.ico ] || (cd desktop && $CLI icon ../icons/icon-v3-512.png -o icons >/dev/null)

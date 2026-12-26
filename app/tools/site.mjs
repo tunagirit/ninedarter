@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const [from, dist] = process.argv.slice(2);
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const read = (f) => readFileSync(join(root, f), 'utf8').replace(/\r/g, '');
-const version = 'v' + read('app/web/Cargo.toml').match(/^version = "([^"]+)"/m)[1];
+const version = 'v' + read('app/web/Cargo.toml').match(/^version = "([^"]+)"/m)[1].replace('-', '');
 if (!/^v\d\.\d\.\d[a-z]?$/.test(version)) throw new Error(`${version}: every part of a version has one digit, after 1.2.9 comes 1.3.0`);
 /** Replace exactly one place, or stop: the original changed and this script has to follow. */
 const swap = (text, a, b) => {
