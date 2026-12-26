@@ -170,7 +170,17 @@ pub fn warm() {
     }
     later(3000, || {
         spawn(async {
-            for id in (0..=180).filter(|n| ![163, 166, 169, 172, 173, 175, 176, 178, 179].contains(n)).map(|n| if n == 0 { "no-score".to_string() } else { n.to_string() }).chain(["bust", "game-shot", "match", "draw", "require"].map(String::from)) {
+            // on the first visit the service worker takes its time, and without it nothing is kept
+            for n in 0.. {
+                if js::get(&js::navigator("serviceWorker"), "controller").is_object() {
+                    break;
+                }
+                if n == 60 {
+                    return PLAYER.with_borrow_mut(|p| p.warmed = false);
+                }
+                sleep(2000).await;
+            }
+            for id in (0..=180).filter(|n| ![163, 166, 169, 172, 173, 175, 176, 178, 179].contains(n)).map(|n| if n == 0 { "no-score".to_string() } else { n.to_string() }).chain(["game-shot", "match", "draw", "require"].map(String::from)) {
                 if file(&id).await.is_err() {
                     return PLAYER.with_borrow_mut(|p| p.warmed = false); // the next game tries again
                 }
@@ -232,7 +242,7 @@ pub fn call(c: Call) {
     match c {
         Call::Checkout => say(&["game-shot"], false, l("Oyun bitti!", "Game shot!")),
         Call::Match => say(&["match"], false, l("Oyun bitti!", "Game shot, and the match!")),
-        Call::Bust => say(&["bust"], false, l("Bast", "Bust")),
+        Call::Bust => say(&["no-score"], false, l("Bast", "No score")) /* as a referee calls it */,
         Call::Score(n) if level() == "big" && n < 100 => {} // "big moments" only
         Call::Score(0) => say(&["no-score"], false, l("Sayı yok", "No score")),
         Call::Score(180) => say(&["180"], false, l("Yüz seksen!", "One hundred and eighty!")),

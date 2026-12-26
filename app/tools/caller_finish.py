@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Finishes the raw takes of the recorded caller: cuts the silence, sets the loudness and adds a small hall.
   python3 app/tools/caller_finish.py <folder with raw .mp3> <folder for the clips, e.g. caller/en>
-Needs numpy and ffmpeg. The names are those of `node app/tools/caller.mjs list`: 26.mp3, bust.mp3, ..."""
+Needs numpy and ffmpeg. The names are those of `node app/tools/caller.mjs list`: 26.mp3, match.mp3, ..."""
 import subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path

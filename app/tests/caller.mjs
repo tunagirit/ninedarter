@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const dist = process.env.DIST || fileURLToPath(new URL('../dist', import.meta.url)), BASE = '/ninedarter/';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.webmanifest': 'application/json', '.mp3': 'audio/mpeg' };
-let missing = new Set(), slow = 0;
-const srv = createServer(async (q, r) => { const p = new URL(q.url, 'http://x').pathname, f = p.slice(BASE.length); if (missing.has(f)) { r.writeHead(404); return r.end(); } if (slow && f.startsWith('caller/')) await new Promise((ok) => setTimeout(ok, slow)); try { const b = await readFile(join(dist, f || 'index.html')); r.writeHead(200, { 'content-type': TYPES[extname(f || 'index.html')] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); } });
+let missing = new Set(), slow = 0, slowWorker = 0;
+const srv = createServer(async (q, r) => { const p = new URL(q.url, 'http://x').pathname, f = p.slice(BASE.length); if (missing.has(f)) { r.writeHead(404); return r.end(); } if (slowWorker && f === 'sw.js') await new Promise((ok) => setTimeout(ok, slowWorker)); if (slow && f.startsWith('caller/')) await new Promise((ok) => setTimeout(ok, slow)); try { const b = await readFile(join(dist, f || 'index.html')); r.writeHead(200, { 'content-type': TYPES[extname(f || 'index.html')] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); } });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${srv.address().port}${BASE}`, browser = await chromium.launch({ args: ['--no-proxy-server'] }), say = (t) => console.log('✓', t);
 const player = (i) => ({ id: 't' + i, name: ['Ada', 'Deniz'][i], hue: i * 40, shape: 'cookie', kind: 'offline' });
@@ -46,11 +46,11 @@ const TESTS = {
     assert.deepEqual(c.map((x) => x.id), ['180', '180', 'require', '121']);
     assert.ok(c[2].at >= c[1].now + c[1].len - .05, 'waits for 180'); assert.ok(Math.abs(c[2].at + c[2].len - c[3].at) < .01, 'no gap'); assert.ok(!c[1].cut || c[0].id === c[1].id);
   },
-  async 'bust, no score and the end of the match'() {
+  async 'bust is called no score, and the end of the match'() {
     const q = await open(); await type(q, 0); assert.equal((await heard(q, 1))[0].id, 'no-score');
     const p = await open({ callerLevel: 'big' }, {}, 40); await type(p, 60); await heard(p, 1); await type(p, 40);
     const c = await until('the match', async () => { const c = await clips(p); if (c.length > 1) return c; const b = p.locator('.dialog .actions .filled').first(); if (await b.count()) await b.click().catch(() => {}); return null; });
-    assert.deepEqual(c.map((x) => x.id), ['bust', 'match']);
+    assert.deepEqual(c.map((x) => x.id), ['no-score', 'match']);
   },
   async 'a clip that is not there or comes too late: the device speaks, once'() {
     const p = await open(); missing = new Set(['caller/en/41.mp3']); await type(p, 41); await until('the voice', async () => (await said(p)).length); assert.deepEqual(await said(p), ['41']);
@@ -64,9 +64,9 @@ const TESTS = {
     assert.deepEqual((await s.locator('option').allInnerTexts()).slice(0, 2), ['Referee (recorded)', 'Device voice']); await s.click(); await s.selectOption('device'); await until('the voice', async () => (await said(p)).length); await s.selectOption(''); assert.equal((await heard(p, 1))[0].id, '180');
   },
   async 'without a network after the first game'() {
-    const p = await open({}, { serviceWorkers: 'allow' }); await until('all clips kept', () => p.evaluate(async () => (await caches.keys()).includes('nd-caller') && (await (await caches.open('nd-caller')).keys()).length === 177), 40000);
+    slowWorker = 6000; /* later than the first game */ const p = await open({}, { serviceWorkers: 'allow' }); await until('all clips kept', () => p.evaluate(async () => (await caches.keys()).includes('nd-caller') && (await (await caches.open('nd-caller')).keys()).length === 176), 40000);
     await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.keypad'); await type(p, 137); assert.equal((await heard(p, 1))[0].id, '137'); assert.deepEqual(await said(p), []);
   },
 };
-let bad = 0; for (const [name, f] of Object.entries(TESTS).filter(([k]) => !process.argv[2] || k.includes(process.argv[2]))) { missing = new Set(); slow = 0; try { await f(); say(name); } catch (e) { bad++; console.log('✗', name, '\n  ', String(e.message).slice(0, 700)); } }
+let bad = 0; for (const [name, f] of Object.entries(TESTS).filter(([k]) => !process.argv[2] || k.includes(process.argv[2]))) { missing = new Set(); slow = slowWorker = 0; try { await f(); say(name); } catch (e) { bad++; console.log('✗', name, '\n  ', String(e.message).slice(0, 700)); } }
 await browser.close(); srv.close(); process.exitCode = bad ? 1 : 0;

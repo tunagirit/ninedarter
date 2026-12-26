@@ -3,7 +3,7 @@
 //   node app/tools/caller.mjs voices                    the voices of the account
 //   node app/tools/caller.mjs make <voice id> [options] makes the clips that are missing
 //     --lang tr|en   one language (default: both)
-//     --only a,b,c   only these clips, e.g. 26,100,180,bust
+//     --only a,b,c   only these clips, e.g. 26,100,180,match
 //     --out <dir>    default: app/target/caller
 //     --seed <n>     another number gives another reading of the same words
 //     --model <id>   default: eleven_v3
@@ -36,7 +36,7 @@ export function scores() {
 }
 const SAID = {
   tr: { 'no-score': 'sayı yok.', bust: 'bast!', 'game-shot': 'oyun bitti!', match: 'oyun ve maç!', draw: 'berabere.', require: 'gerekiyor.' },
-  en: { 'no-score': 'no score.', bust: 'bust!', 'game-shot': 'game shot!', match: 'game shot and the match!', draw: "it's a draw.", require: 'you require', 140: 'one hundred and fooorty!' },
+  en: { 'no-score': 'no score.', 'game-shot': 'game shot!', match: 'game shot and the match!', draw: "it's a draw.", require: 'you require', 140: 'one hundred and fooorty!' },
 };
 const loud = (id) => +id >= 100 || id === 'game-shot' || id === 'match'; // small scores dry, from 100 on with excitement
 /** [{ id, lang, text, loud }] */
@@ -78,7 +78,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   else if (cmd === 'make' && rest[0] && !rest[0].startsWith('--')) {
     const lang = opt('lang'), only = opt('only')?.split(',');
     if (lang && !SAID[lang]) throw new Error('--lang tr or en');
-    const no = only?.filter((id) => !clips('tr').some((c) => c.id === id)); if (no?.length) throw new Error('no such clip: ' + no);
+    const no = only?.filter((id) => !clips(lang || 'tr').some((c) => c.id === id)); if (no?.length) throw new Error('no such clip: ' + no);
     await make(rest[0], { lang, only, out: opt('out') || fileURLToPath(new URL('../target/caller', import.meta.url)), seed: +(opt('seed') || 1), model: opt('model') || 'eleven_v3', again: rest.includes('--again') });
   } else { console.log('list | voices | make <voice id> [--lang tr|en] [--only a,b] [--out dir] [--model id] [--seed n] [--again]'); process.exitCode = 1; }
 }
