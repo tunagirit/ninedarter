@@ -25,6 +25,7 @@ pub fn game(id: &str) -> Html {
     view(format!("game-{id}"), |c: Cx| {
         let a = state::get()["active"].clone();
         game_open(true);
+        voice::warm();
         c.end(leave_game); // leaving the match switches the camera off; another device stays paired
         // the opponent's visits are announced like my own
         if a["online"].yes() {
@@ -352,7 +353,8 @@ fn after_push(a: &J, ns: Option<State>) {
             _ => s.visits.last(),
         };
         if let Some(v) = v.filter(|_| !s.last_bull) {
-            voice::call(if v.checkout { voice::Call::Checkout } else if v.bust { voice::Call::Bust } else { voice::Call::Score(v.score) });
+            let over = s.event.as_ref().is_some_and(|e| e.kind == "match");
+            voice::call(if v.checkout && over { voice::Call::Match } else if v.checkout { voice::Call::Checkout } else if v.bust { voice::Call::Bust } else { voice::Call::Score(v.score) });
         }
         if s.event.is_none() && !s.finished && s.bulloff.is_none() {
             let rem = s.remaining[s.side];
@@ -375,7 +377,7 @@ fn after_push(a: &J, ns: Option<State>) {
         "match" => {
             confetti();
             if a["type"].s() != "x01" {
-                voice::speak(&if ns.tie() { t("result.draw").into() } else { tv("game.matchWon", &[("name", &name())]) });
+                voice::call_end(ns.tie(), &if ns.tie() { t("result.draw").into() } else { tv("game.matchWon", &[("name", &name())]) });
             }
         }
         _ => {

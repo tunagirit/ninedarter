@@ -1,6 +1,7 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for flags.
 const VERSION = 'nd-v0.24.5';
 const FLAGS = 'nd-flags';
+const CALLER = 'nd-caller'; // the recorded caller: kept over versions, a new recording has a new ?v=
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/old.js', './fonts/fonts.css', './fonts/icons.woff2', './fonts/roboto-flex-latin.woff2', './fonts/roboto-flex-latin-ext.woff2', './icons/icon.svg', './icons/renstek-mark.svg',
   './vendor/preact-htm.js', './js/main.js', './js/store.js', './js/i18n.js', './js/ui.js', './js/voice.js', './js/native.js', './js/darts.js', './js/bot.js', './js/match.js',
@@ -14,7 +15,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== FLAGS).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== FLAGS && k !== CALLER).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -31,6 +32,13 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/caller/')) {
+    e.respondWith(caches.open(CALLER).then(async (c) => (await c.match(req)) || fetch(req).then(async (r) => {
+      if (r.status === 200) { const copy = r.clone(); await c.delete(req, { ignoreSearch: true }); await c.put(req, copy); }
+      return r;
+    })));
+    return;
+  }
   // v1.2.11 fonts: from the cache of this version first, so text and icons never wait for the network
   if (url.pathname.endsWith('.woff2')) {
     e.respondWith(caches.open(VERSION).then(async (c) => (await c.match(req)) || fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; })));

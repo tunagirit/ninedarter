@@ -21,4 +21,4 @@ test('internetsiz kullanım listesindeki her dosya var, sayfa ve liste aynı dos
   for (const [, f] of page.matchAll(/((?:ninedarter|ninedarter_bg)\.(?:js|wasm)\?v=\w+)/g)) assert.ok(list.includes('./' + f), f);
   assert.ok(!page.includes('js/main.js'));
 });
-test('eski sürümün internetsiz kopyası silinir', () => { assert.ok(read('sw.js').includes('keys.filter((k) => k !== VERSION && k !== FLAGS)')); });
+test('eski sürümün internetsiz kopyası silinir', () => { assert.ok(read('sw.js').includes('keys.filter((k) => k !== VERSION && k !== FLAGS && k !== CALLER)')); });

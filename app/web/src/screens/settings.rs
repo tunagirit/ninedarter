@@ -189,10 +189,14 @@ pub fn settings() -> Html {
             let caller = move |v: bool| {
                 set("caller", v);
                 if v {
-                    later(50, || voice::speak(if is_tr() { "Yüz seksen!" } else { "One hundred and eighty!" }));
+                    later(50, || voice::call(voice::Call::Score(180)));
                 }
             };
-            let pick_voice = |e: Event| set("callerVoice", e.target_unchecked_into::<HtmlSelectElement>().value());
+            let pick_voice = |e: Event| {
+                set("callerVoice", e.target_unchecked_into::<HtmlSelectElement>().value());
+                later(50, || voice::call(voice::Call::Score(180)));
+            };
+            let referee = voice::has_recorded(s["lang"].s());
             let small = |label: &str, to: &'static str| btn("filled xs", "", t(label), move || go(to));
             html! {
                 <div class="screen-enter stack">
@@ -227,9 +231,9 @@ pub fn settings() -> Html {
                     {heading("settings.game")}
                     <div class="list">
                         {row("record_voice_over", t("settings.caller"), t("settings.callerSub"), switch(s["caller"].yes(), t("settings.caller"), caller))}
-                        if s["caller"].yes() && voices.len() > 1 {
+                        if s["caller"].yes() && (referee || voices.len() > 1) {
                             <div class="setting">{icon("graphic_eq")}<select class="textfield grow" style="height:44px" onchange={pick_voice}>
-                                <option value="" selected={s["callerVoice"].no()}>{t("settings.defaultVoice")}</option>{ for voices.iter().map(|(name, _)| html! { <option value={name.clone()} selected={s["callerVoice"].s() == name}>{name}</option> }) }</select></div>
+                                <option value="" selected={s["callerVoice"].no()}>{t(if referee { "settings.referee" } else { "settings.defaultVoice" })}</option>if referee { <option value={voice::DEVICE} selected={s["callerVoice"].s() == voice::DEVICE}>{t("settings.deviceVoice")}</option> }{ for voices.iter().map(|(name, _)| html! { <option value={name.clone()} selected={s["callerVoice"].s() == name}>{name}</option> }) }</select></div>
                         }
                         {row("vibration", t("settings.vibrate"), "", toggle("vibrate", "settings.vibrate"))}
                         {row("lightbulb", t("settings.hints"), t("settings.hintsSub"), toggle("hints", "settings.hints"))}

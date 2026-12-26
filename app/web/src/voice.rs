@@ -1,7 +1,9 @@
-//! The caller: Web Speech, or the voice of the Android / Linux app. (js/voice.js)
-use crate::view::later;
+//! The caller: a recorded referee (English, caller/en/*.mp3), or a voice of the device: Web Speech, or the voice of the Android / Linux app.
+use crate::ui::spawn;
+use crate::view::{later, listen_always, sleep};
 use crate::{js, native};
 use nd_core::{json::J, jo, state};
+use std::{cell::RefCell, collections::HashMap};
 use wasm_bindgen::{JsCast, JsValue};
 
 fn speech() -> Option<JsValue> {
@@ -29,6 +31,152 @@ pub fn init() {
     if s.is_object() {
         js::set(&s, "type", "ambient");
     }
+    // a browser lets a page make sound only after a touch or a key
+    for e in ["pointerup", "touchend", "keydown"] {
+        listen_always(&js::window(), e, |_| {
+            if recorded() && level() != "off" {
+                wake();
+            }
+        });
+    }
+}
+
+/// The recordings are kept by the service worker under their address: a new recording needs a new number here.
+const CLIPS: &str = "1";
+/// What the setting `callerVoice` holds when the device's own voice is wanted; empty = the recorded referee where there is one
+pub const DEVICE: &str = "device";
+#[derive(Default)]
+struct Player {
+    ctx: Option<JsValue>,
+    clips: HashMap<String, JsValue>,
+    playing: Vec<JsValue>,
+    /// when the last clip is over, on the clock of ctx
+    end: f64,
+    /// every call has a number: what comes late is not played any more
+    turn: u32,
+    warmed: bool,
+}
+thread_local!(static PLAYER: RefCell<Player> = RefCell::default());
+
+pub fn has_recorded(lang: &str) -> bool {
+    lang == "en"
+}
+fn recorded() -> bool {
+    let (lang, wanted) = (state::setting("lang").text(), state::setting("callerVoice").text());
+    has_recorded(&lang) && (wanted.is_empty() || wanted != DEVICE && !available(&lang).iter().any(|v| v.0 == wanted))
+}
+fn number(o: &JsValue, k: &str) -> f64 {
+    js::get(o, k).as_f64().unwrap_or(0.0)
+}
+fn running(ctx: &JsValue) -> bool {
+    js::get(ctx, "state").as_string().as_deref() == Some("running")
+}
+/// The sound output of the page, made at the first use
+fn wake() -> Option<JsValue> {
+    let ctx = PLAYER.with_borrow_mut(|p| {
+        if p.ctx.is_none() {
+            let make = ["AudioContext", "webkitAudioContext"].into_iter().find_map(|k| js::get(&js::global(), k).dyn_into::<js_sys::Function>().ok())?;
+            p.ctx = js_sys::Reflect::construct(&make, &js_sys::Array::new()).ok();
+        }
+        p.ctx.clone()
+    })?;
+    if !running(&ctx) {
+        if let Ok(p) = js::call(&ctx, "resume", &[]) {
+            spawn(async { drop(js::wait(Ok(p)).await) });
+        }
+    }
+    Some(ctx)
+}
+async fn file(id: &str) -> Result<JsValue, JsValue> {
+    let r = js::wait(js::call(&js::global(), "fetch", &[format!("caller/en/{id}.mp3?v={CLIPS}").into()])).await?;
+    if !js::get(&r, "ok").is_truthy() {
+        return Err(format!("caller: no {id}").into());
+    }
+    js::wait(js::call(&r, "arrayBuffer", &[])).await
+}
+async fn clip(ctx: &JsValue, id: &str) -> Result<JsValue, JsValue> {
+    if let Some(c) = PLAYER.with_borrow(|p| p.clips.get(id).cloned()) {
+        return Ok(c);
+    }
+    let bytes = file(id).await?;
+    // old Safari knows only the form with functions
+    let decoded = js_sys::Promise::new(&mut |ok, no| drop(js::call(ctx, "decodeAudioData", &[bytes.clone(), ok.into(), no.into()])));
+    let c = js::wait(Ok(decoded.into())).await?;
+    PLAYER.with_borrow_mut(|p| p.clips.insert(id.into(), c.clone()));
+    Ok(c)
+}
+/// Play clips one after the other. `after` waits for what is being said, otherwise that is cut off.
+/// No clip, no sound output or no network in time: the device says `text`.
+fn play(ids: Vec<String>, after: bool, text: String) {
+    let turn = PLAYER.with_borrow_mut(|p| {
+        p.turn += 1;
+        p.turn
+    });
+    // true once for each call, and never when there is a newer one
+    let mine = move || PLAYER.with_borrow_mut(|p| p.turn == turn && { p.turn += 1; true });
+    let Some(ctx) = wake() else { return device(&text) };
+    let late = text.clone();
+    later(2500, move || {
+        if mine() {
+            device(&late);
+        }
+    });
+    spawn(async move {
+        let mut clips = vec![];
+        for id in &ids {
+            match clip(&ctx, id).await {
+                Ok(c) => clips.push(c),
+                Err(e) => {
+                    js::warn("caller", &e);
+                    break;
+                }
+            }
+        }
+        for _ in 0..10 {
+            if !running(&ctx) {
+                sleep(50).await; // it was only just woken up
+            }
+        }
+        if !mine() {
+            return;
+        }
+        if clips.len() < ids.len() || !running(&ctx) {
+            return device(&text);
+        }
+        PLAYER.with_borrow_mut(|p| {
+            let now = number(&ctx, "currentTime");
+            if !after {
+                p.end = 0.0;
+                p.playing.drain(..).for_each(|s| drop(js::call(&s, "stop", &[])));
+            }
+            let mut at = p.end.max(now);
+            for c in &clips {
+                let Ok(s) = js::call(&ctx, "createBufferSource", &[]) else { return };
+                js::set(&s, "buffer", c.clone());
+                let _ = js::call(&s, "connect", &[js::get(&ctx, "destination")]);
+                let _ = js::call(&s, "start", &[at.into()]);
+                at += number(c, "duration");
+                p.playing.push(s);
+            }
+            p.end = at;
+        });
+    });
+}
+/// Fetch every clip once, so that the service worker has them for a game without a network.
+pub fn warm() {
+    let lite = js::get(&js::navigator("connection"), "saveData").is_truthy();
+    if !recorded() || level() == "off" || lite || native::in_app() || PLAYER.with_borrow_mut(|p| std::mem::replace(&mut p.warmed, true)) {
+        return;
+    }
+    later(3000, || {
+        spawn(async {
+            for id in (0..=180).filter(|n| ![163, 166, 169, 172, 173, 175, 176, 178, 179].contains(n)).map(|n| if n == 0 { "no-score".to_string() } else { n.to_string() }).chain(["bust", "game-shot", "match", "draw", "require"].map(String::from)) {
+                if file(&id).await.is_err() {
+                    return PLAYER.with_borrow_mut(|p| p.warmed = false); // the next game tries again
+                }
+            }
+        })
+    });
 }
 /// settings.callerLevel: 'all' | 'big' (only 100+, checkouts, bust, game shot) | 'off'. The old `caller: false` = off.
 fn level() -> String {
@@ -37,10 +185,15 @@ fn level() -> String {
     }
     state::setting("callerLevel").or_no("all").text()
 }
-pub fn speak(text: &str) {
+fn say(ids: &[&str], after: bool, text: &str) {
     if level() == "off" {
-        return;
+    } else if recorded() {
+        play(ids.iter().map(|s| s.to_string()).collect(), after, text.into());
+    } else {
+        device(text);
     }
+}
+fn device(text: &str) {
     let lang = state::setting("lang").text();
     let (code, wanted) = (if lang == "tr" { "tr-TR" } else { "en-GB" }, state::setting("callerVoice").text());
     if let Some(a) = native::app() {
@@ -70,21 +223,29 @@ pub enum Call {
     Score(i64),
     Bust,
     Checkout,
+    /// the checkout that ends the match
+    Match,
 }
 pub fn call(c: Call) {
     let tr = nd_core::i18n::is_tr();
+    let l = |t: &'static str, e: &'static str| if tr { t } else { e };
     match c {
-        Call::Checkout => speak(if tr { "Oyun bitti!" } else { "Game shot!" }),
-        Call::Bust => speak(if tr { "Bast" } else { "Bust" }),
+        Call::Checkout => say(&["game-shot"], false, l("Oyun bitti!", "Game shot!")),
+        Call::Match => say(&["match"], false, l("Oyun bitti!", "Game shot, and the match!")),
+        Call::Bust => say(&["bust"], false, l("Bast", "Bust")),
         Call::Score(n) if level() == "big" && n < 100 => {} // "big moments" only
-        Call::Score(0) => speak(if tr { "Sayı yok" } else { "No score" }),
-        Call::Score(180) => speak(if tr { "Yüz seksen!" } else { "One hundred and eighty!" }),
-        Call::Score(n) => speak(&n.to_string()),
+        Call::Score(0) => say(&["no-score"], false, l("Sayı yok", "No score")),
+        Call::Score(180) => say(&["180"], false, l("Yüz seksen!", "One hundred and eighty!")),
+        Call::Score(n) => say(&[&n.to_string()], false, &n.to_string()),
     }
 }
 pub fn call_require(rem: i64) {
     if level() == "all" {
         let tr = nd_core::i18n::is_tr();
-        later(1200, move || speak(&if tr { format!("{rem} gerekiyor") } else { format!("You require {rem}") }));
+        later(1200, move || say(&["require", &rem.to_string()], true, &if tr { format!("{rem} gerekiyor") } else { format!("You require {rem}") }));
     }
+}
+/// The end of a game other than x01; the recordings know no names
+pub fn call_end(tie: bool, text: &str) {
+    say(&[if tie { "draw" } else { "match" }], false, text);
 }

@@ -1,6 +1,7 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for flags.
-const VERSION = 'nd-rust-v0.24.5-c780233a';
+const VERSION = 'nd-rust-v0.24.5-1ea133fa';
 const FLAGS = 'nd-flags';
+const CALLER = 'nd-caller'; // the recorded caller: kept over versions, a new recording has a new ?v=
 const SHELL = [
  './',
  './index.html',
@@ -15,8 +16,8 @@ const SHELL = [
  './icons/renstek-mark.svg',
  './icons/icon-v3-192.png',
  './vendor/supabase.js',
- './ninedarter.js?v=b654e6ddd5',
- './ninedarter_bg.wasm?v=b654e6ddd5'
+ './ninedarter.js?v=03942fc397',
+ './ninedarter_bg.wasm?v=03942fc397'
 ];
 
 self.addEventListener('install', (e) => {
@@ -25,7 +26,7 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== FLAGS).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== FLAGS && k !== CALLER).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -42,6 +43,13 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/caller/')) {
+    e.respondWith(caches.open(CALLER).then(async (c) => (await c.match(req)) || fetch(req).then(async (r) => {
+      if (r.status === 200) { const copy = r.clone(); await c.delete(req, { ignoreSearch: true }); await c.put(req, copy); }
+      return r;
+    })));
+    return;
+  }
   // v1.2.11 fonts: from the cache of this version first, so text and icons never wait for the network
   if (url.pathname.endsWith('.woff2')) {
     e.respondWith(caches.open(VERSION).then(async (c) => (await c.match(req)) || fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; })));
