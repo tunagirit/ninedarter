@@ -353,8 +353,8 @@ fn after_push(a: &J, ns: Option<State>) {
             _ => s.visits.last(),
         };
         if let Some(v) = v.filter(|_| !s.last_bull) {
-            let over = s.event.as_ref().is_some_and(|e| e.kind == "match");
-            voice::call(if v.checkout && over { voice::Call::Match } else if v.checkout { voice::Call::Checkout } else if v.bust { voice::Call::Bust } else { voice::Call::Score(v.score) });
+            let won = s.legs.last().map_or((1, 1), |l| (l.set, l.leg));
+            voice::call(if v.checkout { match s.event.as_ref().map(|e| e.kind) { Some("match") => voice::Call::Match, Some("set") => voice::Call::Set(won.0), _ => voice::Call::Leg(won.1) } } else if v.bust { voice::Call::Bust } else { voice::Call::Score(v.score) });
         }
         if s.event.is_none() && !s.finished && s.bulloff.is_none() {
             let rem = s.remaining[s.side];

@@ -34,11 +34,13 @@ export function scores() {
   all.delete(0);
   return [...all].sort((a, b) => a - b);
 }
+const NTH = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth'.split(' ');
+const won = (what, n) => Object.fromEntries(NTH.slice(0, n).map((w, i) => [`${what}-${i + 1}`, `game shot and the ${w} ${what}!`]));
 const SAID = {
   tr: { 'no-score': 'sayı yok.', bust: 'bast!', 'game-shot': 'oyun bitti!', match: 'oyun ve maç!', draw: 'berabere.', require: 'gerekiyor.' },
-  en: { 'no-score': 'no score.', 'game-shot': 'game shot!', match: 'game shot! [very excited] and the match!!', draw: "it's a draw.", require: 'you require', 140: 'one hundred and fooorty!' },
+  en: { 'no-score': 'no score.', 'game-shot': 'game shot!', match: 'game shot and the match!', ...won('leg', 24), ...won('set', 13), draw: "it's a draw.", require: 'you require', 140: 'one hundred and fooorty!' },
 };
-const loud = (id) => +id >= 100 || id === 'game-shot' || id === 'match'; // small scores dry, from 100 on with excitement
+const loud = (id) => +id >= 100 || /^(game-shot|match|leg-.*|set-.*)$/.test(id); // small scores dry, from 100 on with excitement
 /** [{ id, lang, text, loud }] */
 export function clips(lang) {
   const all = { ...Object.fromEntries(scores().map((n) => [n, words(n, lang) + (loud(n) ? '!' : '.')])), ...SAID[lang] };

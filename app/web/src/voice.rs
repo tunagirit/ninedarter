@@ -43,6 +43,9 @@ pub fn init() {
 
 /// The recordings are kept by the service worker under their address: a new recording needs a new number here.
 const CLIPS: &str = "1";
+/// "Game shot, and the first leg": so many are recorded, after that it is only "game shot"
+const LEGS: i64 = 24;
+const SETS: i64 = 13;
 /// What the setting `callerVoice` holds when the device's own voice is wanted; empty = the recorded referee where there is one
 pub const DEVICE: &str = "device";
 #[derive(Default)]
@@ -180,7 +183,10 @@ pub fn warm() {
                 }
                 sleep(2000).await;
             }
-            for id in (0..=180).filter(|n| ![163, 166, 169, 172, 173, 175, 176, 178, 179].contains(n)).map(|n| if n == 0 { "no-score".to_string() } else { n.to_string() }).chain(["game-shot", "match", "draw", "require"].map(String::from)) {
+            let scores = (1..=180).filter(|n| ![163, 166, 169, 172, 173, 175, 176, 178, 179].contains(n)).map(|n: i64| n.to_string());
+            let said = ["no-score", "game-shot", "match", "draw", "require"].map(String::from);
+            let parts = (1..=LEGS).map(|n| format!("leg-{n}")).chain((1..=SETS).map(|n| format!("set-{n}")));
+            for id in scores.chain(said).chain(parts) {
                 if file(&id).await.is_err() {
                     return PLAYER.with_borrow_mut(|p| p.warmed = false); // the next game tries again
                 }
@@ -232,15 +238,30 @@ fn device(text: &str) {
 pub enum Call {
     Score(i64),
     Bust,
-    Checkout,
+    /// the checkout that wins this leg of the set
+    Leg(i64),
+    /// ... and with it this set of the match
+    Set(i64),
     /// the checkout that ends the match
     Match,
 }
 pub fn call(c: Call) {
     let tr = nd_core::i18n::is_tr();
+    let won = |n: i64, what: &str| {
+        let th = match (n % 10, n % 100) {
+            (_, 11..=13) => "th",
+            (1, _) => "st",
+            (2, _) => "nd",
+            (3, _) => "rd",
+            _ => "th",
+        };
+        if tr { "Oyun bitti!".to_string() } else { format!("Game shot, and the {n}{th} {what}!") }
+    };
     let l = |t: &'static str, e: &'static str| if tr { t } else { e };
     match c {
-        Call::Checkout => say(&["game-shot"], false, l("Oyun bitti!", "Game shot!")),
+        Call::Leg(n) if n <= LEGS => say(&[&format!("leg-{n}")], false, &won(n, "leg")),
+        Call::Set(n) if n <= SETS => say(&[&format!("set-{n}")], false, &won(n, "set")),
+        Call::Leg(_) | Call::Set(_) => say(&["game-shot"], false, l("Oyun bitti!", "Game shot!")),
         Call::Match => say(&["match"], false, l("Oyun bitti!", "Game shot, and the match!")),
         Call::Bust => say(&["no-score"], false, l("Bast", "No score")) /* as a referee calls it */,
         Call::Score(n) if level() == "big" && n < 100 => {} // "big moments" only

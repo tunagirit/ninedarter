@@ -14,7 +14,7 @@ const srv = createServer(async (q, r) => { const p = new URL(q.url, 'http://x').
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
 const url = `http://127.0.0.1:${srv.address().port}${BASE}`, browser = await chromium.launch({ args: ['--no-proxy-server'] }), say = (t) => console.log('✓', t);
 const player = (i) => ({ id: 't' + i, name: ['Ada', 'Deniz'][i], hue: i * 40, shape: 'cookie', kind: 'offline' });
-async function open(settings = {}, o = {}, start = 501) {
+async function open(settings = {}, o = {}, start = 501, rules = {}) {
   const c = await browser.newContext({ locale: 'en-GB', serviceWorkers: 'block', viewport: { width: 420, height: 900 }, ...o });
   await c.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.abort());
   await c.addInitScript(() => {
@@ -27,10 +27,10 @@ async function open(settings = {}, o = {}, start = 501) {
   });
   const p = await c.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(String(e))); p.setDefaultTimeout(8000);
   await p.goto(url); await p.waitForSelector('#app .shell');
-  await p.evaluate(([settings, players, start]) => {
+  await p.evaluate(([settings, players, start, rules]) => {
     const k = 'ninedarter:v1', s = JSON.parse(localStorage.getItem(k) || '{}'); s.settings = { ...s.settings, lang: 'en', inputMode: 'keypad', askDoubles: false, ...settings };
-    s.active = { id: 'seed', type: 'x01', actions: [], started: Date.now(), config: { players, start, in: 'straight', out: 'double', sets: false, fmt: 'first', legsN: 1, setsN: 1, legsToWin: 1, setsToWin: 1, rounds: 0 } }; localStorage.setItem(k, JSON.stringify(s));
-  }, [settings, [player(0), player(1)], start]);
+    s.active = { id: 'seed', type: 'x01', actions: [], started: Date.now(), config: { players, start, in: 'straight', out: 'double', sets: false, fmt: 'first', legsN: 1, setsN: 1, legsToWin: 1, setsToWin: 1, rounds: 0, ...rules } }; localStorage.setItem(k, JSON.stringify(s));
+  }, [settings, [player(0), player(1)], start, rules]);
   await p.goto(url + '#/game'); await p.reload(); await p.waitForSelector('.keypad'); return p;
 }
 const type = async (p, v) => { for (const d of String(v)) await p.locator('.keypad .key', { hasText: new RegExp(`^${d}$`) }).first().click(); await p.locator('.keypad .key.ok').first().click(); };
@@ -52,6 +52,15 @@ const TESTS = {
     const c = await until('the match', async () => { const c = await clips(p); if (c.length > 1) return c; const b = p.locator('.dialog .actions .filled').first(); if (await b.count()) await b.click().catch(() => {}); return null; });
     assert.deepEqual(c.map((x) => x.id), ['no-score', 'match']);
   },
+  async 'every leg and set by its number, then the match'() {
+    const p = await open({ callerLevel: 'big' }, {}, 40, { sets: true, legsToWin: 2, setsToWin: 2, legsN: 2, setsN: 2 }), want = ['leg-1', 'leg-2', 'set-1', 'leg-1', 'set-2', 'leg-1', 'match'], ids = async () => (await clips(p)).map((x) => x.id);
+    // who starts changes with every leg: a miss first when it is the other one's turn
+    for (const [i, miss] of [0, 0, 0, 0, 1, 0, 1].entries()) {
+      if (miss) await type(p, 0); await type(p, 40); const ok = p.locator('.dialog .actions .filled').first(); await ok.waitFor(); await ok.click();
+      await until('call ' + i, async () => (await ids()).length > i); await p.waitForTimeout(250);
+    }
+    const got = await ids(); console.log('  ', got.join(' ')); assert.deepEqual(got, want);
+  },
   async 'a clip that is not there or comes too late: the device speaks, once'() {
     const p = await open(); missing = new Set(['caller/en/41.mp3']); await type(p, 41); await until('the voice', async () => (await said(p)).length); assert.deepEqual(await said(p), ['41']);
     slow = 4000; await type(p, 45); await until('the voice', async () => (await said(p)).length > 1); await p.waitForTimeout(2500); assert.deepEqual(await said(p), ['41', '45']); assert.deepEqual(await clips(p), []); slow = 0; missing = new Set();
@@ -64,7 +73,7 @@ const TESTS = {
     assert.deepEqual((await s.locator('option').allInnerTexts()).slice(0, 2), ['Referee (recorded)', 'Device voice']); await s.click(); await s.selectOption('device'); await until('the voice', async () => (await said(p)).length); await s.selectOption(''); assert.equal((await heard(p, 1))[0].id, '180');
   },
   async 'without a network after the first game'() {
-    slowWorker = 6000; /* later than the first game */ const p = await open({}, { serviceWorkers: 'allow' }); await until('all clips kept', () => p.evaluate(async () => (await caches.keys()).includes('nd-caller') && (await (await caches.open('nd-caller')).keys()).length === 176), 40000);
+    slowWorker = 6000; /* later than the first game */ const p = await open({}, { serviceWorkers: 'allow' }); await until('all clips kept', () => p.evaluate(async () => (await caches.keys()).includes('nd-caller') && (await (await caches.open('nd-caller')).keys()).length === 213), 40000);
     await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.keypad'); await type(p, 137); assert.equal((await heard(p, 1))[0].id, '137'); assert.deepEqual(await said(p), []);
   },
 };

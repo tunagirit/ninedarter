@@ -15,13 +15,14 @@ test('İngilizce kayıtların hepsi depoda, fazlası yok, uygulamanın istediği
   for (const f of have) { const n = fs.statSync(new URL(f, dir)).size; assert.ok(n > 4000 && n < 60000, `${f}: ${n}`); }
   const rs = fs.readFileSync(new URL('../app/web/src/voice.rs', import.meta.url), 'utf8');
   for (const id of ['no-score', 'game-shot', 'match', 'draw', 'require']) assert.ok(rs.includes(`"${id}"`) && have.includes(id + '.mp3'), id);
+  for (const [k, w] of [['LEGS', 'leg'], ['SETS', 'set']]) assert.equal(have.filter((f) => f.startsWith(w + '-')).length, +rs.match(new RegExp(`const ${k}: i64 = (\\d+)`))[1]);
   assert.ok(fs.readFileSync(new URL('../desktop/web.mjs', import.meta.url), 'utf8').includes("'caller'"));
 });
 
 test('üç dartla atılabilen her skorun kaydı var', () => {
   const s = scores(); assert.equal(s.length, 171);
   assert.deepEqual(Array.from({ length: 180 }, (_, i) => i + 1).filter((n) => !s.includes(n)), [163, 166, 169, 172, 173, 175, 176, 178, 179]);
-  for (const l of ['tr', 'en']) { const c = clips(l); const n = l === 'en' ? 176 : 177; assert.equal(c.length, n); assert.equal(new Set(c.map((x) => x.id)).size, n); assert.ok(c.every((x) => !/\d/.test(x.text))); }
+  for (const l of ['tr', 'en']) { const c = clips(l); const n = l === 'en' ? 213 : 177; assert.equal(c.length, n); assert.equal(new Set(c.map((x) => x.id)).size, n); assert.ok(c.every((x) => !/\d/.test(x.text))); }
 });
 test('sayılar yazıyla doğru', () => {
   assert.deepEqual([1, 10, 26, 100, 101, 140, 180].map((n) => words(n, 'tr')), ['bir', 'on', 'yirmi altı', 'yüz', 'yüz bir', 'yüz kırk', 'yüz seksen']);
