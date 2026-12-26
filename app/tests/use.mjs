@@ -153,7 +153,8 @@ const PARTS = {
     await two20d(); await p.locator('.bed-choice .key').nth(1).tap(); await last(2); assert.deepEqual([await marks('20'), await marks('D')], [[0, 3], [0, 0]]);
     await two20d(); await p.locator('.bed-choice .key').nth(2).tap(); await last(3); assert.deepEqual([await marks('20'), await marks('D')], [[2, 3], [1, 0]]);
     for (let i = 0; i < 3; i++) { await key('5'); await p.waitForTimeout(60); } await last(4); assert.deepEqual(await marks('House'), [1, 1]); // 5 is no target: a house without asking
-    await key('Bull'); await p.waitForTimeout(60); await key('Red Bull'); await p.waitForTimeout(60); await key('19'); await last(5); assert.deepEqual([await marks('Bull'), await marks('House')], [[3, 0], [1, 1]]);
+    await key('Bull'); await p.waitForTimeout(60); await key('Red Bull'); await p.locator('.bed-choice .key').first().waitFor(); await shot(p, 'fullboard-red'); await p.locator('.bed-choice .key').nth(0).tap(); await p.waitForTimeout(400); await key('19'); await last(5); assert.deepEqual([await marks('Bull'), await marks('House')], [[3, 0], [1, 1]]);
+    await key('Red Bull'); await p.locator('.bed-choice .key').nth(1).tap(); await p.waitForTimeout(400); await key('19'); await p.waitForTimeout(60); await key('18'); await last(6); assert.deepEqual([await marks('Bull'), await marks('D')], [[3, 0], [1, 1]]); // the red bull as a double
     assert.deepEqual(p.errors, []); await p.context().close(); say('fullboard: Bull, Double, Triple, House');
   },
   /** Undo first takes back what is not entered yet: the last dart or digit, also while the full visit is still shown */

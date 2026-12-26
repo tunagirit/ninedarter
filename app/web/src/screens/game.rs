@@ -803,8 +803,8 @@ fn key_label(x: i32) -> String {
 }
 /// What the darts of a visit are written as: marks on the number, on the double and on the treble bed
 fn written(l: &[Dart], active: bool) -> Vec<(String, i32)> {
-    let bed = |m| l.iter().filter(|d| d.m == m && d.n != 25 && (d.bed == Some(true) || !active)).count() as i32;
-    let num = l.iter().filter(|d| d.n == 25 || (active && d.bed != Some(true))).map(|d| d.m).sum();
+    let bed = |m| l.iter().filter(|d| d.m == m && (d.bed == Some(true) || !active)).count() as i32;
+    let num = l.iter().filter(|d| active && d.bed != Some(true)).map(|d| d.m).sum();
     [(key_label(l[0].n), num), (t("game.double").to_string(), bed(2)), (t("game.treble").to_string(), bed(3))].into_iter().filter(|x| x.1 > 0).collect()
 }
 /// Fullboard, three darts in one number: the house, or the marks they would give?
@@ -846,10 +846,10 @@ fn bed_choice(d: Dart) -> impl Future<Output = Option<bool>> {
         let (bed, letter) = (t(if d.m == 2 { "game.double" } else { "game.treble" }), if d.m == 3 { "T" } else { "D" });
         move || html! { <>
             <div class="icon-head">{icon_s("call_split", 32)}</div>
-            <div class="headline-s" style="text-align:center">{letter}{d.n}</div>
-            <div class="body-m muted" style="text-align:center">{tv("fb.choiceQ", &[("n", &d.n), ("m", &d.m), ("bed", &bed)])}</div>
+            <div class="headline-s" style="text-align:center">{if d.n == 25 { t("game.redBull").to_string() } else { format!("{letter}{}", d.n) }}</div>
+            <div class="body-m muted" style="text-align:center">{tv("fb.choiceQ", &[("n", &key_label(d.n)), ("m", &d.m), ("bed", &bed)])}</div>
             <div class="bed-choice">
-                <button class="key ok" onclick={move |_: MouseEvent| close.with(false)}><span class="big">{d.n}</span><span>{tv("fb.toNumber", &[("m", &d.m)])}</span></button>
+                <button class="key ok" onclick={move |_: MouseEvent| close.with(false)}><span class="big">{key_label(d.n)}</span><span>{if d.n == 25 { tv("fb.marks", &[("n", &key_label(25)), ("m", &d.m)]) } else { tv("fb.toNumber", &[("m", &d.m)]) }}</span></button>
                 <button class="key alt" onclick={move |_: MouseEvent| close.with(true)}><span class="big">{letter}</span><span>{tv("fb.toBed", &[("bed", &bed)])}</span></button>
             </div>
             <div class="actions">{btn("text", "", t("common.cancel"), move || close.cancel())}</div>
@@ -861,7 +861,7 @@ fn crick_label(d: &Dart) -> String {
     match (d.n, d.m) {
         (0, _) => "–".into(),
         _ if d.house => format!("{}→H", crick_label(&Dart { house: false, ..*d })),
-        (25, 2) => "RB".into(),
+        (25, 2) => if d.bed == Some(true) { "RB→D" } else { "RB" }.into(),
         (25, _) => "B".into(),
         (n, _) => format!("{l}{n}{}", if d.bed == Some(true) { format!("→{l}") } else { String::new() }),
     }

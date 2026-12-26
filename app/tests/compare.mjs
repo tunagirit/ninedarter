@@ -46,7 +46,7 @@ function randomGame(type) {
       if (s.bulloff && coin(0.95)) return { bull: one([0, 25, 50]) };
       if (coin(0.05)) return { tap: { s: int(0, s.n), n: one([20, 19, 15, 25, 3]), ...(coin() ? { m: int(1, 2) } : {}), ...(coin() ? { p: int(0, 3) } : {}) } };
       if (coin(0.25)) { const n = one([20, 19, 5, 25]); return { darts: Array.from({ length: 3 }, (_, i) => ({ n, m: int(1, n === 25 ? 2 : 3), ...(i === 2 && coin(0.7) ? { house: true } : {}) })) }; }
-      return { darts: Array.from({ length: int(1, 3) }, () => { const d = dart(); return d.m > 1 && d.n !== 25 && coin(0.4) ? { ...d, bed: coin() } : d; }) };
+      return { darts: Array.from({ length: int(1, 3) }, () => { const d = dart(); return d.m > 1 && coin(0.4) ? { ...d, bed: coin() } : d; }) };
     };
   } else if (type === 'atc') { config = { players, mode: 'any', bull: coin(), skip: coin() }; act = () => ({ hits: Array.from({ length: 3 }, () => (config.skip ? int(0, 3) : coin(0.6))) }); }
   else if (type === 'bobs27') { config = { players, outAtZero: coin() }; act = () => ({ hits: one([0, 0, 1, 1, 2, 3]) }); }

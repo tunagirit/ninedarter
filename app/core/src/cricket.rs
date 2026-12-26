@@ -153,9 +153,9 @@ impl Cricket {
     pub fn mark_of(&self, side: usize, t: i32) -> i32 {
         self.marks[side][t as usize]
     }
-    /// Fullboard: does a double/treble on number n need the number-or-bed choice?
+    /// Fullboard: does a double/treble on number n need the number-or-bed choice? The inner bull is a double too.
     pub fn needs_bed_choice(&self, d: &Dart) -> bool {
-        self.mode == Mode::Fullboard && d.m >= 2 && d.n != 25 && d.n > 0 && self.has(0, d.n)
+        self.mode == Mode::Fullboard && d.m >= 2 && d.n > 0 && self.has(0, d.n)
     }
     fn all_same(&self, l: &[Dart]) -> bool {
         self.mode == Mode::Fullboard && self.has(0, 25) && l.len() == 3 && l[0].n > 0 && l.iter().all(|d| d.n == l[0].n)

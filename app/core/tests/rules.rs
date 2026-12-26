@@ -129,6 +129,12 @@ fn fullboard_bull_and_house() {
     assert_eq!(kinds(start.choices(&[dart(5, 1), dart(5, 1)], dart(5, 1))), [(true, false)]); // nothing else to give
     assert_eq!(kinds(start.choices(&[dart(20, 1), dart(19, 1)], dart(20, 1))), [(false, false)]);
     assert_eq!(kinds(start.choices(&[dart(0, 1), dart(0, 1)], dart(0, 1))), [(false, false)]);
+    // the red bull is a double too
+    assert_eq!(kinds(start.choices(&[], dart(25, 2))), [(false, false), (false, true)]);
+    assert_eq!(kinds(start.choices(&[], dart(25, 1))), [(false, false)]);
+    assert_eq!(kinds(start.choices(&[dart(25, 1), dart(25, 1)], dart(25, 2))), [(true, false), (false, false), (false, true)]);
+    let r = cricket::compute(&c, &[v([jo! { "n": 25, "m": 2, "bed": true }, dbl(25)])]);
+    assert_eq!((r.mark_of(0, 25), r.mark_of(0, dd)), (2, 1));
     let house = |n: i32, m: i32| jo! { "n": n, "m": m, "house": true };
     let r = cricket::compute(&c, &[v([t(20), t(20), house(20, 3)])]);
     assert_eq!((r.mark_of(0, h), r.mark_of(0, 20), r.mark_of(0, tt), r.legs.len()), (1, 0, 0, 0));

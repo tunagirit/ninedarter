@@ -83,7 +83,7 @@ pub fn cricket_visit(s: &Cricket, me: usize, lv: i64) -> Vec<Dart> {
         let t = if key == HOUSE && st.has(me, 25) { d(darts.first().map_or(closed(&st, me), |x: &Dart| if x.n > 0 { x.n } else { 20 }), 1) } else { aim_for(&st, me, key) };
         let mut x = throw_at(&t, lv.sigma * CRICKET_SPREAD);
         // Fullboard: a double/treble on an active number goes to the bed when the number itself is already closed
-        if st.mode == Mode::Fullboard && x.m >= 2 && x.n != 25 && st.has(me, x.n) && x.n != 0 {
+        if st.mode == Mode::Fullboard && x.m >= 2 && st.has(me, x.n) && x.n != 0 {
             let bed = if x.m == 2 { BED_D } else { BED_T };
             x.bed = Some(if st.mark_of(me, x.n) >= 3 { st.mark_of(me, bed) < 3 } else { t.n == x.n && t.m == x.m && key == bed });
         }

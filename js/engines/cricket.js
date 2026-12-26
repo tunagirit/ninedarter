@@ -34,8 +34,8 @@ export const scoringOf = (config) => {
   if (config.scoring) return config.scoring;
   return config.cutthroat || config.variant === 'cutthroat' ? 'penalty' : 'points';
 };
-/** Fullboard: does a double/treble on number n need the number-or-bed choice? */
-export const needsBedChoice = (s, d) => s.mode === 'fullboard' && d.m >= 2 && d.n !== 25 && d.n > 0 && d.n in s.marks[0];
+/** Fullboard: does a double/treble on number n need the number-or-bed choice? The inner bull is a double too. */
+export const needsBedChoice = (s, d) => s.mode === 'fullboard' && d.m >= 2 && d.n > 0 && d.n in s.marks[0];
 /** Akyaka: the next target this side still has to close (in order). */
 export const nextTarget = (s, side) => s.targets.find((x) => s.marks[side][x] < 3);
 
