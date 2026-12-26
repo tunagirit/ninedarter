@@ -42,7 +42,7 @@ await ev(`NDApp.speak('180','tr-TR','');return 1`);
 
 // camera: the phone asks, the player allows
 ev(`try{const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});window.CAM=s.getVideoTracks()[0].readyState}catch(e){window.CAM=e.name}`);
-await until(() => tapText(/while using the app/i), 15); await wait(3000);
+await until(() => tapText(/while using the app/i), 15); await until(() => ev('return window.CAM'), 30); // a slow machine opens the camera late
 check('camera', (await ev('return window.CAM')) === 'live', String(await ev('return window.CAM')));
 
 // a match keeps the screen on; the back key goes back
