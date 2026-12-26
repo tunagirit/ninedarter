@@ -11,13 +11,8 @@ Bu kural Renstek'in tüm projelerinde geçerlidir. Her yayında kendiliğinden u
 
 Akış: `0.1.0` → `0.1.1` / `0.1.2` (düzeltmeler) → `0.2.0` (yeni özellik) → `0.2.1` (düzeltmeler)
 
-Geçmiş sürümler de bu kurala göre numaralandı, eşleme `SURUMLER.md` dosyasında. Bu projenin bugünkü numarası: `0.24.2`
+Geçmiş sürümler de bu kurala göre numaralandı, eşleme `SURUMLER.md` dosyasında. Bu projenin bugünkü numarası: `0.24.3`
 
-## Bu projede geçiş
+## Bu projede geçiş (tamamlandı)
 
-Yayındaki sürüm hâlâ eski numarayı taşıyor: `1.3.4` (geçiş sürümü). Kurulu uygulamalar yalnız daha büyük numarayı güncelleme sayar, bu yüzden sıra şöyledir:
-
-1. **Geçiş sürümü:** eski numaralamayla son bir yayın. Güncelleme denetimi bu sürümde `0.x.x`'i `1.x.x`'ten yeni sayar.
-2. **Yeni numaralar:** kurulu uygulamalar geçiş sürümünü aldıktan sonra ilk yayın `0.24.2`'den sonraki numarayı alır, eski yayınlar da eşlemeye göre adlandırılır. Android'in `versionCode` değeri hiç küçülmez.
-
-Geçiş sürümü yayımlanmadan `0.x.x` numaralı yayın yapma ve `CHANGELOG.md`'deki eski numaraları değiştirme.
+`0.24.3` yeni numaralarla çıkan ilk yayındır. Eski yayınların adları, etiketleri ve notları `SURUMLER.md`'ye göre değiştirildi; geçiş sürümü `1.3.4` artık `0.24.2`. Güncelleme denetimi `0.x.x`'i `1.x.x`'ten yeni sayar, bu kural kaldırılmaz: kurulu bir uygulama hâlâ `1.x.x` olabilir. Android'in `versionCode` değeri hiç küçülmez.
