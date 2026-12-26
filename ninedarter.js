@@ -87,6 +87,9 @@ function __wbg_get_imports() {
         __wbg_arc_1fafa78c02338b1e: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4, arg5) {
             arg0.arc(arg1, arg2, arg3, arg4, arg5);
         }, arguments); },
+        __wbg_assign_0d307ea740319ce7: function() { return handleError(function (arg0, arg1, arg2) {
+            arg0.assign(getStringFromWasm0(arg1, arg2));
+        }, arguments); },
         __wbg_back_fb17d4a88b888755: function() { return handleError(function (arg0) {
             arg0.back();
         }, arguments); },
@@ -129,10 +132,10 @@ function __wbg_get_imports() {
             const ret = arg0.classList;
             return ret;
         },
-        __wbg_clearInterval_6457b6e59beed437: function(arg0) {
+        __wbg_clearInterval_7932ffde7d657db7: function(arg0) {
             clearInterval(arg0);
         },
-        __wbg_clearTimeout_a5b4f67f3b0a778c: function(arg0) {
+        __wbg_clearTimeout_caf64188138bf7d8: function(arg0) {
             clearTimeout(arg0);
         },
         __wbg_click_e752e8ab8f11b843: function(arg0) {
@@ -732,7 +735,7 @@ function __wbg_get_imports() {
         __wbg_setAttribute_5fe717852975bc3c: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4) {
             arg0.setAttribute(getStringFromWasm0(arg1, arg2), getStringFromWasm0(arg3, arg4));
         }, arguments); },
-        __wbg_setInterval_da9f3cca55182db1: function(arg0, arg1) {
+        __wbg_setInterval_1f7112a4de65c683: function(arg0, arg1) {
             const ret = setInterval(arg0, arg1);
             return ret;
         },
@@ -745,7 +748,7 @@ function __wbg_get_imports() {
         __wbg_setProperty_7aa282a8694fc8fb: function() { return handleError(function (arg0, arg1, arg2, arg3, arg4) {
             arg0.setProperty(getStringFromWasm0(arg1, arg2), getStringFromWasm0(arg3, arg4));
         }, arguments); },
-        __wbg_setTimeout_9ce8f145c4d783f5: function(arg0, arg1) {
+        __wbg_setTimeout_8f714450de14a9bc: function(arg0, arg1) {
             const ret = setTimeout(arg0, arg1);
             return ret;
         },

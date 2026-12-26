@@ -6,7 +6,7 @@ use crate::{bot, jo, json::J, teams};
 /// Targets are numbers, 25 (bull) and these three
 pub const BED_D: i32 = 26; // double bed
 pub const BED_T: i32 = 27; // treble bed
-pub const HOUSE: i32 = 28; // bullseye area
+pub const HOUSE: i32 = 28; // three darts of a visit in one number (older matches: the bullseye area)
 const NONE: i32 = -1;
 
 pub fn target_name(t: i32) -> String {
@@ -22,7 +22,7 @@ pub fn target_name(t: i32) -> String {
 pub enum Mode {
     Cricket,
     Tactics,
-    /// a double/treble on an active number is either number marks or 1 bed mark (player's choice); house: outer bull 1, inner bull 2
+    /// a double/treble on an active number is either number marks or 1 bed mark (player's choice)
     Fullboard,
     /// one after the other: only the next open target counts, no points
     Akyaka,
@@ -49,13 +49,15 @@ impl Mode {
    legacy (older matches): points = extra hits score for yourself (highest wins) · double = penalty x2
    config.selfScore = true (all new matches): penalty / master marks score for YOU instead:
      close everything AND have at least as many points as every opponent to win; highest score wins.
+   config.houses = true (all new Fullboard matches): Bull is a target of its own, and three darts of a visit in one number
+     (any part of it) can count as 1 mark on the house instead; before that the bull was the house: outer bull 1, inner bull 2.
    Round limit: when `rounds` complete without a winner the leg is decided by a bull-off. */
 pub fn targets_of(config: &J) -> Vec<i32> {
     let mode = Mode::of(config);
     let mut t: Vec<i32> = match mode {
         Mode::Cricket | Mode::Akyaka => vec![20, 19, 18, 17, 16, 15, 25],
         Mode::Tactics => (10..=20).rev().collect(),
-        Mode::Fullboard => (10..=20).rev().chain([BED_D, BED_T, HOUSE]).collect(),
+        Mode::Fullboard => (10..=20).rev().chain(config["houses"].yes().then_some(25)).chain([BED_D, BED_T, HOUSE]).collect(),
     };
     if matches!(mode, Mode::Fullboard | Mode::Tactics) && config["no1011"].yes() {
         t.retain(|x| *x != 10 && *x != 11);
@@ -151,9 +153,28 @@ impl Cricket {
     pub fn mark_of(&self, side: usize, t: i32) -> i32 {
         self.marks[side][t as usize]
     }
-    /// Fullboard: does a double/treble on number n need the number-or-bed choice?
+    /// Fullboard: does a double/treble on number n need the number-or-bed choice? The inner bull is a double too.
     pub fn needs_bed_choice(&self, d: &Dart) -> bool {
-        self.mode == Mode::Fullboard && d.m >= 2 && d.n != 25 && d.n > 0 && self.has(0, d.n)
+        self.mode == Mode::Fullboard && d.m >= 2 && d.n > 0 && self.has(0, d.n)
+    }
+    fn all_same(&self, l: &[Dart]) -> bool {
+        self.mode == Mode::Fullboard && self.has(0, 25) && l.len() == 3 && l[0].n > 0 && l.iter().all(|d| d.n == l[0].n)
+    }
+    /// Fullboard: what dart `d` can count for after the darts `rest` of the same visit; one entry = nothing to ask.
+    /// Three darts in one number: the house comes first, and a choice that would give nothing is left out.
+    pub fn choices(&self, rest: &[Dart], d: Dart) -> Vec<Dart> {
+        let side = self.side;
+        let d = Dart { bed: None, house: false, ..d };
+        let mut l = vec![d];
+        if self.needs_bed_choice(&d) {
+            l.push(Dart { bed: Some(true), ..d });
+        }
+        let visit = |x: Dart| rest.iter().map(|r| Dart { house: false, ..*r }).chain([x]).collect::<Vec<_>>();
+        if self.all_same(&visit(d)) && (self.mark_of(side, HOUSE) < 3 || (self.scoring != "none" && (0..self.n).any(|o| self.mark_of(o, HOUSE) < 3))) {
+            l.retain(|x| self.clone().throw(side, &visit(*x)).0 > 0);
+            l.insert(0, Dart { house: true, ..d });
+        }
+        l
     }
     /// Akyaka: the next target this side still has to close (in order)
     pub fn next_target(&self, side: usize) -> Option<i32> {
@@ -225,7 +246,7 @@ impl Cricket {
         let (n, m) = (d.n as i64, d.m as i64);
         match self.mode {
             Mode::Fullboard => {
-                if d.n == 25 {
+                if d.n == 25 && !self.has(side, 25) {
                     return self.mark(side, HOUSE, d.m, 25, d.m); // outer bull 1 mark, inner bull 2 marks
                 }
                 if d.m >= 2 && (d.bed == Some(true) || !self.has(side, d.n)) {
@@ -235,6 +256,21 @@ impl Cricket {
             }
             _ => self.mark(side, d.n, d.m, n, d.m),
         }
+    }
+    /// The darts of a visit up to the one that wins the leg: marks, darts used, winner
+    fn throw(&mut self, side: usize, darts: &[Dart]) -> (i64, usize, Option<usize>) {
+        if self.all_same(darts) && darts.iter().any(|d| d.house) {
+            let marks = self.mark(side, HOUSE, 1, darts.iter().map(Dart::value).sum(), 3);
+            return (marks, 3, self.leg_winner());
+        }
+        let mut marks = 0;
+        for (i, d) in darts.iter().enumerate() {
+            marks += self.dart(side, d);
+            if let Some(w) = self.leg_winner() {
+                return (marks, i + 1, Some(w));
+            }
+        }
+        (marks, darts.len(), None)
     }
     fn turn_to(&mut self, side: usize) {
         self.side = side;
@@ -286,16 +322,8 @@ impl Cricket {
             return;
         }
         let (side, p) = (self.side, self.current);
-        let (mut marks, mut used, mut w) = (0, 0, None);
         let mut darts = Dart::list(&a["darts"]);
-        for d in &darts {
-            used += 1;
-            marks += self.dart(side, d);
-            w = self.leg_winner();
-            if w.is_some() {
-                break;
-            }
-        }
+        let (marks, used, w) = self.throw(side, &darts);
         darts.truncate(used);
         self.visits.push(Visit { p, s: side, darts, marks, used, tap: false });
         self.turns[side] += 1;
@@ -316,7 +344,7 @@ impl Cricket {
         let Some(side) = tp["s"].int().filter(|s| *s >= 0 && (*s as usize) < self.n) else { return };
         let side = side as usize;
         let p = tp["p"].int().map(|p| p as usize).filter(|p| self.sides[side].contains(p)).unwrap_or(self.sides[side][0]);
-        let d = Dart { n: tp["n"].i() as i32, m: tp["m"].or_no(1).i() as i32, bed: None };
+        let d = Dart { n: tp["n"].i() as i32, m: tp["m"].or_no(1).i() as i32, ..Dart::default() };
         let marks = self.dart(side, &d);
         self.visits.push(Visit { p, s: side, darts: vec![d], marks, used: 1, tap: true });
         self.event = None;
@@ -324,18 +352,18 @@ impl Cricket {
             self.end_leg(config, w, self.sides[w][0]);
         }
     }
+    /// How many marks `side` has more than in `before`
+    pub fn gain(&self, before: &Cricket, side: usize) -> i32 {
+        self.targets.iter().map(|t| self.mark_of(side, *t) - before.mark_of(side, *t)).sum()
+    }
     /// The state with a part of a visit added (used by bots and the live screen)
     pub fn preview(&self, partial: &[Dart]) -> Cricket {
         let mut t = self.clone();
         if t.bulloff.is_some() {
             return t;
         }
-        for d in partial {
-            t.dart(self.side, d);
-            if t.leg_winner().is_some() {
-                t.leg_over = true;
-                break;
-            }
+        if t.throw(self.side, partial).2.is_some() {
+            t.leg_over = true;
         }
         t
     }

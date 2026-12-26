@@ -17,14 +17,16 @@ pub const IMPOSSIBLE_VISITS: [i64; 9] = [163, 166, 169, 172, 173, 175, 176, 178,
 pub const BOGEY: [i64; 7] = [169, 168, 166, 165, 163, 162, 159];
 
 /// n: 0 (miss), 1..20, 25; m: 1..3 (bull only 1..2). bed: Fullboard, count it on the double/treble bed.
+/// house: Fullboard, this visit (three darts in one number) counts for the house instead.
 #[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Dart {
     pub n: i32,
     pub m: i32,
     pub bed: Option<bool>,
+    pub house: bool,
 }
 pub const fn d(n: i32, m: i32) -> Dart {
-    Dart { n, m, bed: None }
+    Dart { n, m, bed: None, house: false }
 }
 pub const MISS: Dart = d(0, 1);
 impl Dart {
@@ -42,7 +44,7 @@ impl Dart {
         }
     }
     pub fn of(v: &J) -> Dart {
-        Dart { n: v["n"].i() as i32, m: v["m"].i() as i32, bed: if let J::Bool(b) = v["bed"] { Some(b) } else { None } }
+        Dart { n: v["n"].i() as i32, m: v["m"].i() as i32, bed: if let J::Bool(b) = v["bed"] { Some(b) } else { None }, house: v["house"].yes() }
     }
     pub fn list(v: &J) -> Vec<Dart> {
         v.a().iter().map(Dart::of).collect()
@@ -54,6 +56,7 @@ impl From<Dart> for J {
         if let Some(b) = d.bed {
             o.set("bed", b);
         }
+        o.set_if("house", d.house.into());
         o
     }
 }

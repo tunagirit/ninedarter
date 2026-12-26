@@ -137,6 +137,7 @@ fn app() -> Html {
             js::window().scroll_to_with_x_and_y(0.0, 0.0);
         });
         c.watch(|| state::get()["cloud"]["recovery"].yes(), |on| if *on { profile::new_password_dialog() });
+        c.watch(|| state::get()["cloud"]["pickName"].yes(), |on| if *on { profile::pick_name_dialog() });
         let look = || {
             let s = state::get()["settings"].clone();
             (s["theme"].text(), s["hue"].text(), s["lang"].text(), s["uiScale"].text())

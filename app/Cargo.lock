@@ -429,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "ninedarter"
-version = "0.24.5"
+version = "0.26.0"
 dependencies = [
  "futures-channel",
  "gloo-events",

@@ -1,5 +1,5 @@
 // Cricket engine: Cricket / Tactics / Fullboard / Akyaka with selectable scoring, solo or teams.
-// Targets: numbers, 25 (bull), 'D' (double bed), 'T' (treble bed), 'H' (house = bullseye area).
+// Targets: numbers, 25 (bull), 'D' (double bed), 'T' (treble bed), 'H' (house = three darts of a visit in one number; older matches: the bullseye area).
 import { botCricketVisit, botBullOff } from '../bot.js';
 import { sidesOf } from '../teams.js';
 
@@ -7,7 +7,7 @@ const range = (a, b) => Array.from({ length: a - b + 1 }, (_, i) => a - i);
 export const VARIANTS = {
   cricket: [...range(20, 15), 25],
   tactics: range(20, 10), // numbers only; a double adds 2 marks, a treble 3
-  fullboard: [...range(20, 10), 'D', 'T', 'H'], // a double/treble on an active number is either number marks or 1 bed mark (player's choice); H: outer bull 1, inner bull 2
+  fullboard: [...range(20, 10), 'D', 'T', 'H'], // a double/treble on an active number is either number marks or 1 bed mark (player's choice)
   akyaka: [...range(20, 15), 25], // sequential: only the next unclosed target counts, no points
 };
 export const NUMBERS = VARIANTS.cricket;
@@ -20,11 +20,13 @@ export const NUMBERS = VARIANTS.cricket;
    legacy (older matches): points = extra hits score for yourself (highest wins) · double = penalty ×2
    v1.0.8: config.selfScore = true (all new matches) -> penalty / master marks score for YOU instead (DartCounter style):
      close everything AND have at least as many points as every opponent to win; highest score wins.
+   config.houses = true (all new Fullboard matches): Bull is a target of its own, and three darts of a visit in one number can count as 1 mark on the house; before that the bull was the house (outer 1, inner 2).
    Round limit: when `rounds` complete without a winner the leg is decided by a bull-off
    (each side throws one dart at the bull, inner bull 50 > outer bull 25 > miss; a tie at the top throws again). */
 export const SCORINGS = ['penalty', 'master', 'none'];
 export const targetsOf = (config) => {
-  const t = VARIANTS[config.mode || 'cricket'];
+  let t = VARIANTS[config.mode || 'cricket'];
+  if (config.mode === 'fullboard' && config.houses) t = t.flatMap((x) => (x === 'D' ? [25, 'D'] : [x]));
   return (config.mode === 'fullboard' || config.mode === 'tactics') && config.no1011 ? t.filter((x) => x !== 10 && x !== 11) : t;
 };
 export const scoringOf = (config) => {
@@ -32,8 +34,8 @@ export const scoringOf = (config) => {
   if (config.scoring) return config.scoring;
   return config.cutthroat || config.variant === 'cutthroat' ? 'penalty' : 'points';
 };
-/** Fullboard: does a double/treble on number n need the number-or-bed choice? */
-export const needsBedChoice = (s, d) => s.mode === 'fullboard' && d.m >= 2 && d.n !== 25 && d.n > 0 && d.n in s.marks[0];
+/** Fullboard: does a double/treble on number n need the number-or-bed choice? The inner bull is a double too. */
+export const needsBedChoice = (s, d) => s.mode === 'fullboard' && d.m >= 2 && d.n > 0 && d.n in s.marks[0];
 /** Akyaka: the next target this side still has to close (in order). */
 export const nextTarget = (s, side) => s.targets.find((x) => s.marks[side][x] < 3);
 
@@ -99,7 +101,7 @@ function mark(s, side, key, hits, val, dm = 1) {
 function applyDart(s, side, d) {
   if (!d.n) return 0;
   if (s.mode === 'fullboard') {
-    if (d.n === 25) return mark(s, side, 'H', d.m, 25, d.m); // outer bull 1 mark, inner bull 2 marks
+    if (d.n === 25 && !(25 in s.marks[side])) return mark(s, side, 'H', d.m, 25, d.m); // outer bull 1 mark, inner bull 2 marks
     const active = d.n in s.marks[side];
     if (d.m >= 2 && (d.bed || !active)) return mark(s, side, d.m === 2 ? 'D' : 'T', 1, d.n * d.m, d.m);
     return mark(s, side, d.n, d.m, d.n, d.m);
@@ -110,6 +112,16 @@ function applyDart(s, side, d) {
   if (d.n !== 25 && d.m === 3) c += mark(s, side, 'T', 1, d.n * 3, d.m);
   if (d.n === 25 && d.m === 2) c += mark(s, side, 'H', 1, 50, d.m);
   return c;
+}
+
+/** Fullboard: all three darts of the visit in one number? */
+const allSame = (s, l) => s.mode === 'fullboard' && 25 in s.marks[0] && l.length === 3 && l[0].n > 0 && l.every((d) => d.n === l[0].n);
+/** The darts of a visit up to the one that wins the leg: [marks, darts used, winner or -1] */
+function throwAll(s, side, darts) {
+  if (allSame(s, darts) && darts.some((d) => d.house)) return [mark(s, side, 'H', 1, darts.reduce((a, d) => a + d.n * d.m, 0), 3), 3, legWinner(s)];
+  let marks = 0;
+  for (let i = 0; i < darts.length; i++) { marks += applyDart(s, side, darts[i]); const w = legWinner(s); if (w >= 0) return [marks, i + 1, w]; }
+  return [marks, darts.length, -1];
 }
 
 /** Bull-off order for the given contenders, starting from the side that started the leg. */
@@ -160,13 +172,7 @@ function applyVisit(s, config, a) {
   if (a.tap) return applyTap(s, config, a.tap);
   if (!a.darts) return;
   const side = s.side, p = s.current;
-  let marks = 0, used = 0, w = -1;
-  for (const d of a.darts) {
-    used++;
-    marks += applyDart(s, side, d);
-    w = legWinner(s);
-    if (w >= 0) break;
-  }
+  const [marks, used, w] = throwAll(s, side, a.darts);
   s.visits.push({ p, s: side, darts: a.darts.slice(0, used), marks, dartsUsed: used });
   s.turns[side]++;
   s.event = null;
@@ -188,8 +194,7 @@ export function preview(config, actions, partialDarts) {
   const s = compute(config, actions);
   if (!partialDarts.length || s.bulloff) return s;
   const tmp = { ...s, marks: structuredClone(s.marks), points: [...s.points] };
-  let legOver = false;
-  for (const d of partialDarts) { applyDart(tmp, s.side, d); if (legWinner(tmp) >= 0) { legOver = true; break; } }
+  const legOver = throwAll(tmp, s.side, partialDarts)[2] >= 0;
   return { ...tmp, legOver };
 }
 
@@ -197,7 +202,13 @@ export function botAction(s, config, actions) {
   const pl = config.players[s.current];
   if (!pl.bot || s.finished) return null;
   if (s.bulloff) return { bull: botBullOff(pl.bot) };
-  return { darts: botCricketVisit(s, s.side, pl.bot, (partial) => preview(config, actions, partial)) };
+  const me = s.side, darts = botCricketVisit(s, me, pl.bot, (partial) => preview(config, actions, partial));
+  // three in one number: the house, when the darts bring little otherwise or only the house is missing
+  if (allSame(s, darts) && (s.marks[me].H < 3 || (s.scoring !== 'none' && s.marks.some((m) => m.H < 3)))) {
+    const after = preview(config, actions, darts), gain = s.targets.reduce((a, k) => a + after.marks[me][k] - s.marks[me][k], 0);
+    if (gain <= 1 || s.targets.every((k) => k === 'H' || s.marks[me][k] >= 3)) darts[2].house = true;
+  }
+  return { darts };
 }
 
 export function stats(s, config) {

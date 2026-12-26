@@ -141,15 +141,31 @@ const PARTS = {
     const q = await phone(); await q.goto(url + '#/settings'); await q.waitForTimeout(300); const [c] = await Promise.all([q.waitForEvent('filechooser'), q.getByRole('button', { name: 'Yükle', exact: true }).last().tap()]); await c.setFiles(f); await q.waitForTimeout(600); if (await q.locator('.dialog').count()) await q.locator('.dialog .actions .btn').last().tap();
     await until('the backup on another device', async () => (await saved(q)).settings.theme === 'dark'); assert.deepEqual([...p.errors, ...q.errors], []); say('keep: the backup opens on another device'); await p.context().close(); await q.context().close();
   },
+  /** Fullboard: Bull has its own row, three darts in one number can be a house */
+  async fullboard() {
+    const p = await phone(); await store(p, (s) => { s.lastSetup.cricket = { players: [], mode: 'fullboard', scoring: 'penalty', legsToWin: 1 }; }); await p.goto(url + '#/play/cricket'); await p.waitForTimeout(300); await tap(p, '.start-bar .btn'); await until('Fullboard', async () => (await saved(p)).active);
+    const cfg = (await saved(p)).active.config; assert.deepEqual([cfg.mode, cfg.houses], ['fullboard', true]); await seed(p, 'cricket', { ...cfg, players: people(2) }, []);
+    const rows = await p.locator('.cricket .cell.num').allInnerTexts(); assert.deepEqual(rows, ['20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', 'Bull', 'D', 'T', 'House']); await shot(p, 'fullboard');
+    const key = (n) => p.evaluate((n) => [...document.querySelectorAll('.dartpad button')].find((b) => b.textContent.trim() === n).click(), n), last = async (k) => { await until('visit ' + k, async () => (await saved(p)).active.actions.length === k); return (await saved(p)).active.actions[k - 1].darts; };
+    const mult = (n) => p.locator('.input-panel .seg').nth(n).tap(), marks = (name) => p.evaluate((name) => { const row = [...document.querySelectorAll('.cricket .crow')].find((r) => r.querySelector('.num')?.textContent === name); return [...row.querySelectorAll('.cell:not(.num)')].map((c) => +(c.querySelector('.mark')?.getAttribute('aria-label') || 0)); }, name);
+    const two20d = async () => { await key('20'); await p.waitForTimeout(60); await key('20'); await p.waitForTimeout(60); await mult(1); await key('20'); await p.locator('.bed-choice.list .key').first().waitFor(); };
+    await two20d(); await shot(p, 'fullboard-house'); assert.equal(await p.locator('.bed-choice .key').count(), 3); await p.locator('.bed-choice .key').nth(0).tap(); assert.equal((await last(1))[2].house, true); assert.deepEqual([await marks('House'), await marks('20')], [[1, 0], [0, 0]]);
+    await two20d(); await p.locator('.bed-choice .key').nth(1).tap(); await last(2); assert.deepEqual([await marks('20'), await marks('D')], [[0, 3], [0, 0]]);
+    await two20d(); await p.locator('.bed-choice .key').nth(2).tap(); await last(3); assert.deepEqual([await marks('20'), await marks('D')], [[2, 3], [1, 0]]);
+    for (let i = 0; i < 3; i++) { await key('5'); await p.waitForTimeout(60); } await last(4); assert.deepEqual(await marks('House'), [1, 1]); // 5 is no target: a house without asking
+    await key('Bull'); await p.waitForTimeout(60); await key('Red Bull'); await p.locator('.bed-choice .key').first().waitFor(); await shot(p, 'fullboard-red'); await p.locator('.bed-choice .key').nth(0).tap(); await p.waitForTimeout(400); await key('19'); await last(5); assert.deepEqual([await marks('Bull'), await marks('House')], [[3, 0], [1, 1]]);
+    await key('Red Bull'); await p.locator('.bed-choice .key').nth(1).tap(); await p.waitForTimeout(400); await key('19'); await p.waitForTimeout(60); await key('18'); await last(6); assert.deepEqual([await marks('Bull'), await marks('D')], [[3, 0], [1, 1]]); // the red bull as a double
+    assert.deepEqual(p.errors, []); await p.context().close(); say('fullboard: Bull, Double, Triple, House');
+  },
   /** Undo first takes back what is not entered yet: the last dart or digit, also while the full visit is still shown */
   async undo() {
     const Q = { darts: [['20', '20', '1'], ['5']], cricket: [['20', '19', '18'], ['20']] };
     const back = (p) => p.locator('.btn:has-text("undo")').first();
-    const hit = (p, l) => p.evaluate(async (l) => { for (const n of l) { [...document.querySelectorAll('.game .input-panel button')].find((b) => b.textContent.trim() === n || b.textContent.trim().endsWith(n)).click(); await new Promise((r) => setTimeout(r, 25)); } }, l);
+    const hit = (p, l, undo) => p.evaluate(async ([l, undo]) => { for (const n of l) { [...document.querySelectorAll('.game .input-panel button')].find((b) => b.textContent.trim() === n || b.textContent.trim().endsWith(n)).click(); await new Promise((r) => setTimeout(r, 25)); } if (undo) [...document.querySelectorAll('.game-top .btn')].find((b) => /undo/.test(b.textContent)).click(); }, [l, undo]); // undo at once: the full visit is shown for 0.35 s only
     const now = (p) => p.evaluate(() => { const b = [...document.querySelectorAll('.game-top .btn')].find((b) => /undo/.test(b.textContent)); b.click(); });
     const run = async (name, type, config, actions, full, one, settings = {}, slots = '.slot.filled') => {
       const p = await phone(); await seed(p, type, config, actions, settings); const k = actions.length, l = async () => (await saved(p)).active.actions;
-      await hit(p, full); await now(p); await p.waitForTimeout(900); assert.deepEqual(await l(), actions, `${name}: undo right after the last dart`); assert.equal(await p.locator(slots).count(), full.length - 1, name);
+      await hit(p, full, true); await p.waitForTimeout(900); assert.deepEqual(await l(), actions, `${name}: undo right after the last dart`); assert.equal(await p.locator(slots).count(), full.length - 1, name);
       for (let i = 1; i < full.length; i++) await now(p).then(() => p.waitForTimeout(40)); assert.equal(await p.locator(slots).count(), 0, name); assert.equal((await l()).length, k, name);
       await hit(p, one); await p.waitForTimeout(60); await back(p).tap(); await p.waitForTimeout(200); assert.deepEqual(await l(), actions, `${name}: undo with one dart thrown`); assert.equal(await p.locator(slots).count(), 0, name);
       await back(p).tap(); await until(`${name}: the entered visit`, async () => (await l()).length === k - 1); assert.deepEqual(p.errors, []); await p.context().close(); say('undo:', name);
@@ -161,7 +177,7 @@ const PARTS = {
       run('shanghai', 'shanghai', { ...two, rounds: 7 }, [{ darts: [{ m: 1 }, { m: 0 }, { m: 0 }] }], ['S1', 'S1', 'T1'], ['S1']),
       run('around the clock', 'atc', { ...two, mode: 'any', bull: true, skip: false }, [{ hits: [true, false, false] }], ['İsabet', 'İsabet', 'Iska'], ['İsabet']),
       (async () => { // one tap ends the visit: 0.12 s to take it back
-        const p = await phone(); await seed(p, 'bobs27', { ...two, outAtZero: true }, [{ hits: 1 }]); await hit(p, ['2']); await now(p); await p.waitForTimeout(400); assert.deepEqual((await saved(p)).active.actions, [{ hits: 1 }]); await p.context().close(); say('undo: one tap');
+        const p = await phone(); await seed(p, 'bobs27', { ...two, outAtZero: true }, [{ hits: 1 }]); await hit(p, ['2'], true); await p.waitForTimeout(400); assert.deepEqual((await saved(p)).active.actions, [{ hits: 1 }]); await p.context().close(); say('undo: one tap');
       })(),
       (async () => { // the keypad: the typed digits
         const p = await phone(); await seed(p, 'x01', X01({ players: people(2) }), [{ score: 100, dbl: 0 }]); await p.locator('.keypad .key', { hasText: /^5$/ }).tap(); await back(p).tap(); await p.waitForTimeout(150); assert.equal((await saved(p)).active.actions.length, 1); assert.equal(await p.locator('.entry .value.placeholder').count(), 1);
@@ -219,8 +235,9 @@ const PARTS = {
     for (const s of sizes) bad.push(...(await Promise.all(all([
       ...[2, 4, 6, 8].map((n) => () => look(`x01-${n}-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(n) }), v)), () => look(`x01-8-darts-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), start: 170 }), v, { inputMode: 'darts' }),
       () => look(`teams-large-${s[0]}x${s[1]}`, s, 'x01', teams, v, big), () => look(`teams-${s[0]}x${s[1]}`, s, 'x01', teams, v), () => look(`teams-2x4-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), teams: [[0, 2, 4, 6], [1, 3, 5, 7]] }), v), () => look(`teams-4x2-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), teams: [[0, 4], [1, 5], [2, 6], [3, 7]], start: 170 }), v), () => look(`cricket-teams-${s[0]}x${s[1]}`, s, 'cricket', { ...cr('cricket', 4), teams: [[0, 2], [1, 3]] }, []), () => look(`x01-8-large-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8) }), v, big),
-      ...['cricket', 'tactics'].flatMap((m) => [2, 4].map((n) => () => look(`${m}-${n}-${s[0]}x${s[1]}`, s, 'cricket', cr(m, n), []))),
+      ...['cricket', 'tactics', 'fullboard'].flatMap((m) => [2, 4].map((n) => () => look(`${m}-${n}-${s[0]}x${s[1]}`, s, 'cricket', { ...cr(m, n), houses: true }, []))),
     ]))).filter(Boolean));
+    for (const s of [[1699, 918], [1280, 720], [1024, 640]]) bad.push(...(await Promise.all([2, 4].map((n) => look(`fullboard-${n}-${s[0]}x${s[1]}`, s, 'cricket', { ...cr('fullboard', n), houses: true }, [])))).filter(Boolean)); // computers
     if (bad.length) { const e = new Error(); e.stack = '\n   ' + bad.map((x) => x.slice(0, 200)).join('\n   '); throw e; } say('layout: 2 to 8 players, teams, cricket and tactics on', sizes.map((s) => s.join('x')).join(', '));
   },
   /** The camera refuses, forgets or is slow; the light and the zoom go together */
@@ -245,6 +262,40 @@ const PARTS = {
         const k = (await sent(p)).length; await p.evaluate(() => { const t = window.__track; t.stop(); t.dispatchEvent(new Event('ended')); }); await until('the zoom is back', async () => { const l = await sent(p); return l.length > k && l.at(-1).zoom === 2 && l.at(-1).torch; }, 8000); assert.deepEqual(p.errors, []); await p.context().close(); say(`refuse: ${l.length} calls for 40 moves, light and zoom together, also after the camera was lost`);
       })(),
       (async () => { const p = await open('asks'); const l = await p.evaluate(() => window.__asked); assert.equal(l.length, 2); assert(!l[1].zoom); await p.context().close(); say('refuse: without the right to zoom the camera still opens'); })(),
+    ]);
+  },
+  /** Standing straight in front of the board, far away; and a camera that gives no picture */
+  async far() {
+    const board = (pos, darts = []) => Buffer.from(render(camera({ pos, w: 1280, h: 720 }), darts, { ss: 1, noise: 4, seed: 2 + darts.length, shadow: [-0.3, -0.35, 0] }).data).toString('base64');
+    const open = async (pic, script) => {
+      const p = await phone(); if (script) await p.addInitScript(script); await p.goto(url + '#/play/x01'); await p.reload(); await tap(p, '.start-bar .btn'); await until('the game', async () => (await saved(p)).active); if (pic) await p.evaluate((b) => window.__show(b), pic);
+      await tap(p, '.btn:has-text("photo_camera")'); await p.waitForTimeout(300); if (await p.locator('.cam-where .list-item').count()) await tap(p, '.cam-where .list-item'); await tap(p, '.dialog .btn.filled, .scrim .btn.filled'); return p;
+    };
+    const counts = (p, what) => until(what, async () => (await p.locator('.cam-status').count()), 15000), done = async (p) => { assert.deepEqual(p.errors, []); await p.context().close(); };
+    const at = (n, r) => { const B = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5], a = (B.indexOf(n) * 18 * Math.PI) / 180; return { x: Math.sin(a) * r, y: Math.cos(a) * r, tilt: [0.03, 0.13] }; };
+    await each([
+      (async () => { // 2 m away, straight from the front
+        const p = await open(board([0, 0, 2000])); await until('says that it looks from the front', async () => /Tam karşıdan/.test(await text(p)), 8000); await shot(p, 'far-front-tip'); await counts(p, 'from the front it starts by itself'); await until('ready', async () => !/hourglass/.test(await p.locator('.cam-status').innerText()), 20000);
+        const l = [at(20, 135), at(19, 135), at(17, 103)]; for (let i = 1; i <= 3; i++) { await p.evaluate((b) => window.__show(b), board([0, 0, 2000], l.slice(0, i))); await p.waitForTimeout(1800); }
+        await shot(p, 'far-front'); await until('the visit', async () => (await saved(p)).active.actions.length === 1, 12000); const v = (await saved(p)).active.actions[0]; await done(p); say('far: 2 m from the front, S20 S19 T17 ->', JSON.stringify(v)); assert.deepEqual(v.darts.map((d) => d.n), [20, 19, 17]); // the rings are only 4 pixels wide here: that is what the warning says
+      })(),
+      (async () => { // by hand: the points follow the finger down to a small board, and it can be started
+        const p = await open(board([900, 0, 2300])); await until('says that the board looks small', async () => /küçük görünüyor/.test(await text(p)), 8000); await shot(p, 'far-small'); await p.locator('.btn:has-text("touch_app")').tap(); await p.locator('.btn:has-text("center_focus_strong")').tap(); await p.waitForTimeout(400); await tap(p, '.actions .btn:has-text("play_arrow")'); await counts(p, 'by hand it can be started'); await done(p); say('far: by hand');
+      })(),
+      (async () => { // enlarged by the app: the first guess of the points must be usable
+        const p = await open(board([0, 0, 9000])); await p.locator('.cam-zoom input').evaluate((e) => { e.value = 4; e.dispatchEvent(new InputEvent('input', { bubbles: true })); }); await p.locator('.btn:has-text("touch_app")').tap(); await p.waitForTimeout(200); await tap(p, '.actions .btn:has-text("play_arrow")'); await counts(p, 'enlarged: it can be started'); await done(p); say('far: enlarged four times, by hand');
+      })(),
+      (async () => { // a picture that stays black
+        const p = await open(Buffer.alloc(1280 * 720 * 4).map((_, i) => (i % 4 === 3 ? 255 : 2)).toString('base64')); await until('says that the picture is black', async () => /görüntü gelmiyor/i.test(await text(p)), 8000); await shot(p, 'cam-black'); await p.evaluate((b) => window.__show(b), board([470, -160, 760])); await counts(p, 'goes on when the picture is there'); await done(p); say('far: a black picture is named');
+      })(),
+      (async () => { // no picture at all, then a camera that works
+        const p = await open(null, () => { const md = navigator.mediaDevices, gum = md.getUserMedia; window.__dead = true; md.getUserMedia = async (o) => (window.__dead ? (window.__pc = new RTCPeerConnection(), new MediaStream([window.__pc.addTransceiver('video').receiver.track])) : gum(o)); });
+        await until('says that there is no picture', async () => /görüntü gelmiyor/i.test(await text(p)), 12000); await shot(p, 'cam-dead'); await p.evaluate((b) => { window.__dead = false; window.__show(b); }, board([470, -160, 760])); await tap(p, '.cam-wiz .btn.filled'); await counts(p, 'the second try works'); await done(p); say('far: a camera without a picture, then again');
+      })(),
+      (async () => { // the camera goes away during the setup
+        const p = await open(board([0, 0, 9000]), () => { const md = navigator.mediaDevices, gum = md.getUserMedia; md.getUserMedia = async (o) => { const m = await gum(o); window.__track = m.getVideoTracks()[0]; return m; }; }); await p.locator('.btn:has-text("touch_app")').tap();
+        await p.evaluate(() => { window.__track.stop(); window.__track.dispatchEvent(new Event('ended')); }); await until('says that the camera is gone', async () => /görüntü gelmiyor/i.test(await text(p)), 8000); await done(p); say('far: the camera goes away during the setup');
+      })(),
     ]);
   },
   /** Two tabs, and a backup of somebody else */
@@ -287,6 +338,71 @@ const PARTS = {
       })(),
       (async () => { const p = await open('23514'); let s = await saved(p); assert(s.matches[0].synced); await out(p); await until('the question', () => p.locator('.dialog').count()); await answer(p, 1); await until('the warning', async () => /yüklenemedi/i.test(await p.locator('.dialog').innerText()), 5000); await answer(p, 1); await until('signed out', async () => !(await saved(p)).account); s = await saved(p); assert.deepEqual([s.matches.length, s.paused.length, s.players.length], [0, 0, 0]); await p.context().close(); say('account: a match refused for good is named too'); })(),
       (async () => { const p = await open(''); await until('uploaded', async () => (await saved(p)).matches[0].synced); assert.equal((await until('the summary', () => p.evaluate(() => window.__stats))).mpr, 1); await out(p); await until('the question', () => p.locator('.dialog').count()); await answer(p, 1); await until('signed out', async () => !(await saved(p)).account, 5000); assert.equal((await saved(p)).matches.length, 0); await p.context().close(); say('account: uploaded matches need no warning; marks per round without the tapped ones'); })(),
+    ]);
+  },
+  /** Signing in with Google, with a stand-in for the server and for the Android and desktop apps */
+  async google() {
+    const U = 'abcdef12-2222-3333-4444-555555555555';
+    const open = async ({ on = true, kind = '', name = 'player_abcdef12', providers = ['google'], inn = false } = {}) => {
+      const p = await phone(); await p.context().route(/\/auth\/v1\/settings/, (r) => r.fulfill({ json: { external: { google: on } }, headers: { 'access-control-allow-origin': '*' } }));
+      await p.addInitScript(([U, kind, name, providers, inn]) => {
+        const W = window; W.__calls = []; W.__name = name; let tell = () => {}, session = inn ? { user: { id: U, email: 'a@example.test', app_metadata: { providers }, user_metadata: {} }, access_token: 'x' } : null;
+        const say = (...a) => W.__calls.push(JSON.parse(JSON.stringify(a)));
+        W.__in = () => { session = { user: { id: U, email: 'a@example.test', app_metadata: { providers }, user_metadata: {} }, access_token: 'x' }; tell('SIGNED_IN', session); };
+        if (kind === 'android') { W.NDApp = { version: () => '0.25.0', bars() {}, keepAwake() {}, voices: () => '[]', speak() {}, signIn: () => { const c = W.__code ?? null; W.__code = null; return c; } }; W.__code = sessionStorage.getItem('start') || null; sessionStorage.removeItem('start'); }
+        if (kind === 'desktop') W.NDDesk = { version: '0.25.0', os: 'windows', call: async (c, a) => { say('desk', c, a); return c === 'google_port' ? 51234 : null; } };
+        const chain = (table) => { let op = 'select', v; const q = new Proxy({}, { get: (_, k) => { if (k === 'then') { if (table === 'profiles' && op === 'update') { say('profile', v); if (v.username) W.__name = v.username; } return (ok) => ok({ data: table === 'profiles' ? { id: U, username: W.__name, display_name: null } : [], error: null }); } return (...a) => { if (['upsert', 'update', 'delete', 'insert'].includes(k)) { op = k; v = a[0]; } return q; }; } }); return q; };
+        W.supabase = { createClient: (_u, _k, o) => ({ from: chain, rpc: async (n) => { say('rpc', n); return { data: n === 'username_available' ? true : [], error: null }; }, removeChannel: async () => {}, channel: () => { const c = { on: () => c, subscribe: () => c, unsubscribe() {}, send() {}, track() {} }; return c; }, realtime: { setAuth() {} }, storage: { from: () => new Proxy({}, { get: () => async () => ({ data: [], error: null }) }) }, auth: {
+          onAuthStateChange: (f) => { tell = f; setTimeout(() => f('INITIAL_SESSION', session), 20); return { data: { subscription: {} } }; }, getSession: async () => ({ data: { session }, error: null }),
+          signInWithOAuth: async (a) => { say('oauth', o.auth.flowType, a); if (o.auth.flowType === 'pkce') localStorage.setItem(o.auth.storageKey + '-code-verifier', 's'); return { data: { url: 'https://server.test/authorize' }, error: null }; },
+          exchangeCodeForSession: async (c) => { say('exchange', o.auth.flowType, c); return c === 'good-code-1' ? { data: { session: { access_token: 'A', refresh_token: 'R' } }, error: null } : { data: { session: null }, error: { message: 'invalid flow state' } }; },
+          setSession: async (s) => { say('session', o.auth.storageKey, s); W.__in(); return { data: {}, error: null }; }, signInWithPassword: async () => { say('password'); return { data: null, error: { message: 'Invalid login credentials' } }; }, signOut: async () => { tell('SIGNED_OUT', null); return { error: null }; } } }) };
+      }, [U, kind, name, providers, inn]);
+      await p.goto(url + '#/profile/account'); await p.reload(); await p.waitForSelector('#app .shell'); return p;
+    };
+    const calls = async (p, n) => (await p.evaluate(() => window.__calls)).filter((c) => c[0] === n), button = (p) => p.locator('.btn', { hasText: 'Google ile devam et' });
+    const bring = (p, code, kind) => p.evaluate(([code, kind]) => { if (kind === 'android') window.__code = code; dispatchEvent(new CustomEvent('nd-native', { detail: kind === 'android' ? { type: 'signin' } : { type: 'signin', code } })); }, [code, kind]);
+    const app = async (kind, back) => {
+      const p = await open({ kind }); let went = ''; await p.context().route(/server\.test/, (r) => { went = r.request().url(); return r.fulfill({ status: 204 }); });
+      await until('the button', () => button(p).count()); if (kind === 'android') await p.waitForTimeout(900), await shot(p, 'google-signin'); await button(p).tap(); const [, flow, a] = await until('the start', async () => (await calls(p, 'oauth'))[0]);
+      assert.equal(flow, 'pkce'); assert.equal(a.options.redirectTo, back); assert.equal(a.options.skipBrowserRedirect, true);
+      if (kind === 'android') await until('the browser', async () => went); else assert.equal((await until('the browser', async () => (await calls(p, 'desk')).find((c) => c[1] === 'open')))[2].url, 'https://server.test/authorize');
+      await bring(p, '-', kind); await until('it says so', async () => /tamamlanmadı/.test(await text(p))); assert.equal((await calls(p, 'exchange')).length, 0); assert.equal((await saved(p)).account, null);
+      await bring(p, 'wrong-code', kind); await until('refused', async () => (await calls(p, 'exchange')).length === 1); await p.waitForTimeout(300); assert.equal((await calls(p, 'session')).length, 0); assert.equal((await saved(p)).account, null, 'a wrong code signs nobody in');
+      await bring(p, 'good-code-1', kind); await until('signed in', async () => (await saved(p)).account); assert.deepEqual((await calls(p, 'session'))[0].slice(1), ['ninedarter-auth', { access_token: 'A', refresh_token: 'R' }]);
+      assert.equal(await p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ninedarter-google')).length), 0, 'the secret is gone');
+      await until('the question for a username', async () => /Kullanıcı adını seç/.test(await p.locator('.dialog').innerText())); if (kind === 'android') await p.waitForTimeout(900), await shot(p, 'google-name');
+      await p.fill('.dialog input', 'ada_9'); await p.locator('.dialog .actions .filled').tap(); await until('the username', async () => (await saved(p)).account.username === 'ada_9'); assert.equal((await calls(p, 'profile')).at(-1)[1].username, 'ada_9');
+      assert.deepEqual(p.errors, []); await p.context().close(); say(`google: ${kind}: through the browser and back, username chosen`);
+    };
+    const BACK = 'https://tunagirit.github.io/ninedarter/back.html';
+    await each([
+      app('android', BACK), app('desktop', BACK + '?port=51234'),
+      (async () => { const p = await open({ on: false }); await p.waitForTimeout(700); assert.equal(await button(p).count(), 0); assert.equal(await p.locator('input[type=email]').count(), 1); await p.context().close(); say('google: no button while the server has it off'); })(),
+      (async () => { // the site itself
+        const p = await open(); await until('the button', () => button(p).count()); await button(p).tap(); const [, flow, a] = await until('the start', async () => (await calls(p, 'oauth'))[0]);
+        assert.equal(flow, 'implicit'); assert.equal(a.provider, 'google'); assert.equal(a.options.redirectTo, url); assert(!a.options.skipBrowserRedirect);
+        await p.evaluate(() => { window.__name = 'ada'; window.__in(); }); await until('signed in', async () => (await saved(p)).account); await p.waitForTimeout(400); assert.equal(await p.locator('.dialog').count(), 0, 'somebody with a username is not asked'); await p.context().close(); say('google: the site, returning player');
+      })(),
+      (async () => { // Android closed the app while the browser was open: the code waits for the page
+        const p = await open({ kind: 'android' }); await p.evaluate(() => { sessionStorage.setItem('start', 'good-code-1'); localStorage.setItem('ninedarter-google-code-verifier', 's'); }); await p.reload(); await until('signed in', async () => (await saved(p)).account); assert.equal((await calls(p, 'exchange')).length, 1); await p.context().close(); say('google: a restarted app still signs in');
+      })(),
+      (async () => { // no password: nothing to change, and deleting asks for the username
+        const p = await open({ inn: true, name: 'ada' }); await until('signed in', async () => (await saved(p)).account); await p.waitForTimeout(400); assert.equal(await p.locator('.dialog').count(), 0); assert(!/Şifre/.test(await text(p)));
+        await p.locator('.btn.danger', { hasText: 'Sil' }).first().tap(); await until('the question', () => p.locator('.dialog input').count()); await p.waitForTimeout(900), await shot(p, 'google-delete'); const press = () => p.locator('.dialog .actions .danger').tap();
+        await p.fill('.dialog input', 'eve'); await press(); await until('refused', async () => /Kullanıcı adın bu değil/.test(await p.locator('.dialog').innerText())); assert(!(await calls(p, 'rpc')).some((c) => c[1] === 'delete_my_account'));
+        await p.fill('.dialog input', '@Ada'); await press(); await until('deleted', async () => (await calls(p, 'rpc')).some((c) => c[1] === 'delete_my_account')); assert.equal((await calls(p, 'password')).length, 0); await until('signed out', async () => !(await saved(p)).account); await p.context().close(); say('google: an account without a password');
+      })(),
+      (async () => { // with a password as well: the password is still asked for
+        const p = await open({ inn: true, name: 'ada', providers: ['email', 'google'] }); await until('signed in', async () => (await saved(p)).account); await until('the password row', async () => /Şifre/.test(await text(p))); await p.locator('.btn.danger', { hasText: 'Sil' }).first().tap(); await until('the question', () => p.locator('.dialog input[type=password]').count());
+        await p.fill('.dialog input', 'ada'); await p.locator('.dialog .actions .danger').tap(); await until('checked', async () => (await calls(p, 'password')).length); await p.waitForTimeout(300); assert(!(await calls(p, 'rpc')).some((c) => c[1] === 'delete_my_account')); await p.context().close(); say('google: a password that exists is still needed');
+      })(),
+      (async () => { // back.html: only to the app or to this computer, only with something that looks like a code
+        const c = await browser.newContext({ ...devices['Pixel 7'], locale: 'tr-TR' }), page = await readFile(fileURLToPath(new URL('../../back.html', import.meta.url)), 'utf8'); await c.route(/site\.test/, (r) => r.fulfill({ contentType: 'text/html', body: page.replace('location.replace(to)', "to.startsWith('http') ? location.replace(to) : (window.__to = to)") })); /* Chrome without a window crashes on links to apps, even mailto: */ assert(page.includes('location.replace(to)')); const hits = [], own = createServer((q, r) => { hits.push(q.url); r.end('ok'); }); await new Promise((ok) => own.listen(0, '127.0.0.1', ok)); const port = own.address().port;
+        const to = async (q) => { const p = await c.newPage(); await p.goto('https://site.test/back.html' + q).catch(() => {}); await p.waitForTimeout(300); const h = await p.locator('#go').getAttribute('href').catch(() => null); if (q === '?code=good-code-1') await p.waitForTimeout(900), await shot(p, 'google-back'); const u = p.url(); await p.close(); return [h, u]; };
+        assert.deepEqual(await to('?code=good-code-1'), ['com.renstek.ninedarter://signin?code=good-code-1', 'https://site.test/back.html']); assert.equal((await to('?error=access_denied'))[0], 'com.renstek.ninedarter://signin?error=1'); assert.equal((await to('?code=a%26b%22%3Cx%3E1234'))[0], 'com.renstek.ninedarter://signin?error=1');
+        for (const bad of ['80', '1@evil.test', '99999', '']) assert.equal((await to(`?code=good-code-1&port=${encodeURIComponent(bad)}`))[0], './', bad); const [, end] = await to(`?port=${port}&code=good-code-1`); assert.equal(end, `http://127.0.0.1:${port}/?code=good-code-1`); assert.deepEqual(hits.filter((h) => !h.includes('favicon')), ['/?code=good-code-1']); await c.close(); own.close(); say('google: the page between browser and app');
+      })(),
     ]);
   },
 };

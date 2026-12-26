@@ -27,6 +27,7 @@ pub fn begin(kind: &str, config: J, extra: Option<J>) {
     if online_runs() {
         return;
     }
+    let config = if config["mode"].s() == "fullboard" { config.with("houses", true) } else { config };
     state::update(|s| {
         // a match that is still running is kept in the paused list instead of being lost
         let a = s["active"].clone();

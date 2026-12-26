@@ -162,10 +162,11 @@ pub fn new_password_dialog() {
     });
     spawn(async { let _ = done.await; });
 }
-/// Delete the account for good (asks for the password).
+/// Delete the account for good (asks for the password, or for the username when there is no password).
 fn delete_account_dialog() {
     let done = open_dialog(|c, close: Close<()>| {
         let (pw, show, err, busy) = (c.sig(String::new()), c.sig(false), c.sig(String::new()), c.sig(false));
+        let google = state::get()["account"]["noPw"].yes();
         let del = move || {
             if pw.with(String::is_empty) {
                 return err.set(t("auth.err.required").into());
@@ -185,16 +186,26 @@ fn delete_account_dialog() {
             });
         };
         move || html! { <>
-            {head("person_remove", "profile.deleteQ")}{note(t("profile.deleteText"))}
-            {Field::new("auth.currentPw", "password", "", "current-password").error(err.get()).draw(pw, show, as_is, del)}
+            {head("person_remove", "profile.deleteQ")}{note(t(if google { "profile.deleteGoogle" } else { "profile.deleteText" }))}
+            {if google { Field::new("auth.username", "text", "alternate_email", "off") } else { Field::new("auth.currentPw", "password", "", "current-password") }.error(err.get()).draw(pw, show, as_is, del)}
             <div class="actions">{btn("text", "", t("common.cancel"), move || close.cancel())}{btn_if(!busy.get(), "danger", "", t("profile.deleteAccount"), del)}</div>
         </> }
     });
     spawn(async { let _ = done.await; });
 }
 fn username_dialog() {
-    let done = open_dialog(|c, close: Close<()>| {
-        let (v, show, err) = (c.sig(state::get()["account"]["username"].text()), c.sig(false), c.sig(String::new()));
+    name_dialog(false);
+}
+/// The first time with Google: the account has no username of its own yet.
+pub fn pick_name_dialog() {
+    state::update(|s| {
+        s.at("cloud").set("pickName", false);
+    });
+    name_dialog(true);
+}
+fn name_dialog(first: bool) {
+    let done = open_dialog(move |c, close: Close<()>| {
+        let (v, show, err) = (c.sig(if first { String::new() } else { state::get()["account"]["username"].text() }), c.sig(false), c.sig(String::new()));
         let save = move || spawn(async move {
             match cloud::change_username(v.get().trim()).await {
                 Ok(()) => {
@@ -205,21 +216,53 @@ fn username_dialog() {
             }
         });
         move || html! { <>
-            <div class="headline-s">{t("auth.username")}</div>
+            if first { {head("alternate_email", "auth.pickName")}{note(t("auth.pickNameText"))} } else { <div class="headline-s">{t("auth.username")}</div> }
             {Field::new("auth.username", "text", "alternate_email", "").hint("auth.usernameHint").error(err.get()).draw(v, show, no_space, save)}
-            <div class="actions">{btn("text", "", t("common.cancel"), move || close.cancel())}{btn("filled", "", t("common.save"), save)}</div>
+            <div class="actions">{btn("text", "", t(if first { "auth.later" } else { "common.cancel" }), move || close.cancel())}{btn("filled", "", t("common.save"), save)}</div>
         </> }
     });
     spawn(async { let _ = done.await; });
 }
 
 // ---------- sign in / sign up ----------
+fn google_label() -> Html {
+    html! { <>
+        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+        </svg>
+        {t("auth.google")}
+    </> }
+}
 fn auth_card() -> Html {
     view("auth", |c: Cx| {
         let text = || c.sig(String::new());
         let (email, username, display, pw, pw2) = (text(), text(), text(), text(), text());
         let (up, err, busy, done) = (c.sig(false), c.sig(Vec::<(&'static str, &'static str)>::new()), c.sig(false), c.sig(None::<String>));
         let eyes = [c.sig(false), c.sig(false), c.sig(false)];
+        let google = c.sig(false);
+        spawn(async move {
+            if cloud::google_on().await {
+                google.set(true);
+            }
+        });
+        let with_google = move || {
+            if busy.get() {
+                return;
+            }
+            busy.set(true);
+            err.set(vec![]);
+            spawn(async move {
+                match cloud::google_start().await {
+                    Ok(()) if crate::native::in_app() => snack(t("auth.googleGo")),
+                    Ok(()) => {}
+                    Err(e) => err.set(vec![("form", err_key(&e))]),
+                }
+                busy.set(false);
+            });
+        };
         let submit = move || {
             let mut e = vec![];
             if !email.with(|x| email_ok(x)) {
@@ -280,6 +323,10 @@ fn auth_card() -> Html {
             html! { <div class="card stack">
                 <div class="row">{icon("cloud_sync")}<div class="grow"><div class="title-m">{t("auth.cardTitle")}</div><div class="body-s muted">{t("auth.cardText")}</div></div></div>
                 {seg("", &new, vec![opt(false, t("auth.signIn")), opt(true, t("auth.signUp"))], switch_to)}
+                if google.get() {
+                    {btn_if(!wait, "tonal m block", "", google_label(), with_google)}
+                    <div class="body-s muted" style="text-align:center">{t("auth.or")}</div>
+                }
                 {Field::new("auth.email", "email", "mail", "email").error(e("email")).draw(email, eyes[2], as_is, || {})}
                 if new {
                     {Field::new("auth.username", "text", "alternate_email", "username").hint("auth.usernameHint").error(e("username")).draw(username, eyes[2], no_space, || {})}
@@ -504,7 +551,7 @@ fn account_list(acc: &J, c: &J) -> Html {
     html! { <div class="list">
         {row("sync", "profile.sync", last, btn_if(c["syncing"].no(), "tonal s", "", t("profile.syncNow"), sync))}
         {row("alternate_email", "auth.username", format!("@{} · {}", acc["username"].text(), t("profile.usernameSub")), btn("tonal s", "", t("common.edit"), username_dialog))}
-        {row("password", "profile.changePw", String::new(), btn("tonal s", "", t("common.edit"), new_password_dialog))}
+        if acc["noPw"].no() { {row("password", "profile.changePw", String::new(), btn("tonal s", "", t("common.edit"), new_password_dialog))} }
         {row("logout", "profile.signOut", String::new(), btn("danger s", "", t("profile.signOut"), sign_out))}
         {row("person_remove", "profile.deleteAccount", t("profile.deleteSub").into(), btn("danger s", "", t("common.delete"), delete_account_dialog))}
     </div> }

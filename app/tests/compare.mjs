@@ -41,11 +41,12 @@ function randomGame(type) {
       return coin(0.02) ? {} : { darts: Array.from({ length: int(1, 3) }, dart) };
     };
   } else if (type === 'cricket') {
-    config = { players, mode: one(['cricket', 'tactics', 'fullboard', 'akyaka', undefined]), scoring: one(['none', 'penalty', 'master', 'double', 'points', undefined]), no1011: coin(0.3), selfScore: coin(), legsToWin: int(1, 2), rounds: one([0, 0, 0, 6, 12]), first: int(0, 3), ...(coin(0.1) ? { cutthroat: true } : {}), ...(coin(0.1) ? { variant: 'cutthroat' } : {}), ...teams(n) };
+    config = { players, mode: one(['cricket', 'tactics', 'fullboard', 'akyaka', undefined]), scoring: one(['none', 'penalty', 'master', 'double', 'points', undefined]), no1011: coin(0.3), selfScore: coin(), houses: coin(0.7), legsToWin: int(1, 2), rounds: one([0, 0, 0, 6, 12]), first: int(0, 3), ...(coin(0.1) ? { cutthroat: true } : {}), ...(coin(0.1) ? { variant: 'cutthroat' } : {}), ...teams(n) };
     act = (s) => {
       if (s.bulloff && coin(0.95)) return { bull: one([0, 25, 50]) };
       if (coin(0.05)) return { tap: { s: int(0, s.n), n: one([20, 19, 15, 25, 3]), ...(coin() ? { m: int(1, 2) } : {}), ...(coin() ? { p: int(0, 3) } : {}) } };
-      return { darts: Array.from({ length: int(1, 3) }, () => { const d = dart(); return d.m > 1 && d.n !== 25 && coin(0.4) ? { ...d, bed: coin() } : d; }) };
+      if (coin(0.25)) { const n = one([20, 19, 5, 25]); return { darts: Array.from({ length: 3 }, (_, i) => ({ n, m: int(1, n === 25 ? 2 : 3), ...(i === 2 && coin(0.7) ? { house: true } : {}) })) }; }
+      return { darts: Array.from({ length: int(1, 3) }, () => { const d = dart(); return d.m > 1 && coin(0.4) ? { ...d, bed: coin() } : d; }) };
     };
   } else if (type === 'atc') { config = { players, mode: 'any', bull: coin(), skip: coin() }; act = () => ({ hits: Array.from({ length: 3 }, () => (config.skip ? int(0, 3) : coin(0.6))) }); }
   else if (type === 'bobs27') { config = { players, outAtZero: coin() }; act = () => ({ hits: one([0, 0, 1, 1, 2, 3]) }); }
@@ -73,7 +74,7 @@ for (let g = 0; g < GAMES; g++) {
 // ---- bots: whole matches with the same chance on both sides ----
 for (let g = 0; g < 120; g++) {
   const type = g % 2 ? 'cricket' : 'x01', n = int(2, 3), players = Array.from({ length: n }, (_, i) => ({ ...player(i), bot: int(1, 11) })), s = int(1, 1e9), max = 150;
-  const config = type === 'x01' ? { players, start: one([301, 501]), in: one(['straight', 'double', 'master']), out: one(['double', 'straight', 'master']), legsToWin: 2, rounds: one([0, 12]) } : { players, mode: one(['cricket', 'tactics', 'fullboard', 'akyaka']), scoring: one(['none', 'penalty', 'master', 'double', 'points']), selfScore: coin(), legsToWin: 1, rounds: one([0, 15]) };
+  const config = type === 'x01' ? { players, start: one([301, 501]), in: one(['straight', 'double', 'master']), out: one(['double', 'straight', 'master']), legsToWin: 2, rounds: one([0, 12]) } : { players, mode: one(['cricket', 'tactics', 'fullboard', 'akyaka']), scoring: one(['none', 'penalty', 'master', 'double', 'points']), selfScore: coin(), houses: coin(0.7), legsToWin: 1, rounds: one([0, 15]) };
   const real = Math.random; Math.random = D.rng(s); const actions = [];
   for (let i = 0; i < max; i++) { const a = E[type].botAction(E[type].compute(config, actions), config, actions); if (!a) break; actions.push(a); }
   Math.random = real; ask({ f: 'bots', type, config, seed: s, max }, actions);

@@ -80,16 +80,28 @@ pub fn cricket_visit(s: &Cricket, me: usize, lv: i64) -> Vec<Dart> {
             break;
         }
         let key = cricket_key(&st, me);
-        let t = aim_for(&st, me, key);
+        let t = if key == HOUSE && st.has(me, 25) { d(darts.first().map_or(closed(&st, me), |x: &Dart| if x.n > 0 { x.n } else { 20 }), 1) } else { aim_for(&st, me, key) };
         let mut x = throw_at(&t, lv.sigma * CRICKET_SPREAD);
         // Fullboard: a double/treble on an active number goes to the bed when the number itself is already closed
-        if st.mode == Mode::Fullboard && x.m >= 2 && x.n != 25 && st.has(me, x.n) && x.n != 0 {
+        if st.mode == Mode::Fullboard && x.m >= 2 && st.has(me, x.n) && x.n != 0 {
             let bed = if x.m == 2 { BED_D } else { BED_T };
             x.bed = Some(if st.mark_of(me, x.n) >= 3 { st.mark_of(me, bed) < 3 } else { t.n == x.n && t.m == x.m && key == bed });
         }
         darts.push(x);
     }
+    // three in one number: the house, when the darts bring little otherwise or only the house is missing
+    if let [a, b, c] = darts[..] {
+        let l = s.choices(&[a, b], c);
+        let little = s.preview(&darts).gain(s, me) <= 1;
+        if l[0].house && (little || s.targets.iter().all(|k| *k == HOUSE || s.mark_of(me, *k) >= 3)) {
+            darts[2].house = true;
+        }
+    }
     darts
+}
+/// The highest number I closed
+fn closed(st: &Cricket, me: usize) -> i32 {
+    st.targets.iter().copied().find(|x| *x < 25 && st.mark_of(me, *x) >= 3).unwrap_or(20)
 }
 fn aim_for(st: &Cricket, me: usize, key: i32) -> Dart {
     // Fullboard: aim the bed at a number I already closed so the dart is booked on the bed;

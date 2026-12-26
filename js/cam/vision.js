@@ -62,7 +62,7 @@ export function validCorners(pts, w, h) {
     sign = Math.sign(cr);
     area += a.x * b.y - b.x * a.y;
   }
-  return sign > 0 && Math.abs(area) / 2 > w * h * 0.015;
+  return sign > 0 && Math.abs(area) / 2 > Math.min(w * h * 0.015, 2500);
 }
 
 /**
