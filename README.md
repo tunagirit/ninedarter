@@ -1,29 +1,31 @@
 <p align="center">
-  <img src="icons/icon-v3-192.png" width="104" alt="ninedarter" />
-</p>
-
-<h1 align="center">🎯 ninedarter</h1>
-
-<p align="center">
-  <b>The darts scorer that feels like a modern app.</b><br/>
-  X01 · Cricket · Training games · Bots · Online play · Deep stats · Friends — right in your browser.<br/>
-  <sub>by <b>Renstek</b> · <a href="https://instagram.com/renstekk">@renstekk</a> · <a href="mailto:info@renstek.com">info@renstek.com</a></sub>
+  <img src="docs/afis.png" alt="ninedarter">
 </p>
 
 <p align="center">
-  <a href="https://tunagirit.github.io/ninedarter/"><img src="https://img.shields.io/badge/▶_Open_the_app-e8590c?style=for-the-badge" alt="Open the app"></a>
+  <a href="https://tunagirit.github.io/ninedarter/"><img src="https://img.shields.io/badge/▶_Open_the_app-E8590C?style=for-the-badge" alt="▶ Open the app"></a>
+  &nbsp;
+  <a href="https://github.com/tunagirit/ninedarter/releases/latest"><img src="https://img.shields.io/badge/⬇_Download-111827?style=for-the-badge" alt="⬇ Download"></a>
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/WebAssembly-654FF0?style=for-the-badge&logo=webassembly&logoColor=white" alt="WebAssembly">
+  <img src="https://img.shields.io/badge/Yew-009A5B?style=for-the-badge" alt="Yew">
+  <img src="https://img.shields.io/badge/Tauri-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri">
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript">
+  <img src="https://img.shields.io/badge/Java-E76F00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java">
+  <img src="https://img.shields.io/badge/Supabase-1F1F1F?style=for-the-badge&logo=supabase&logoColor=3FCF8E" alt="Supabase">
+</p>
+
+<p align="center">
+  <a href="https://github.com/tunagirit/ninedarter/releases/latest"><img src="https://img.shields.io/github/v/release/tunagirit/ninedarter?label=version&color=F26B1F" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Android_%7C_Windows_%7C_macOS_%7C_Linux_%7C_Web-455a64" alt="Android | Windows | macOS | Linux | Web">
   <a href="https://github.com/tunagirit/ninedarter/actions/workflows/test.yml"><img src="https://github.com/tunagirit/ninedarter/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
-  <img src="https://img.shields.io/badge/PWA-offline-d9541a" alt="PWA">
-  <img src="https://img.shields.io/badge/lang-EN%20%7C%20TR-546e7a" alt="EN | TR">
   <img src="https://img.shields.io/badge/license-All%20rights%20reserved-b71c1c" alt="All rights reserved">
 </p>
 
-<p align="center">
-  <a href="#english">English</a> · <a href="#türkçe">Türkçe</a>
-</p>
+<p align="center"><a href="#english">English</a> · <a href="#türkçe">Türkçe</a></p>
 
 <p align="center">
   <img src="docs/home.png" width="220" alt="Home">

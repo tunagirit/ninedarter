@@ -9,7 +9,7 @@ V=${VERSION:-$(sed -n 's/^version = "\([^"]*\)".*/\1/p' app/web/Cargo.toml | hea
 [ -z "${BASH_REMATCH[2]}" ] || V="${BASH_REMATCH[1]}+$(( $(printf '%d' "'${BASH_REMATCH[2]}") - 96 ))"
 CLI="npx -y @tauri-apps/cli@2.13.1"
 [ -f desktop/web/index.html ] || node desktop/web.mjs desktop/web
-[ -f desktop/icons/icon.ico ] || (cd desktop && $CLI icon ../icons/icon-v3-512.png -o icons >/dev/null)
+[ -f desktop/icons/icon.ico ] || (cd desktop && $CLI icon ../icons/icon-v4-512.png -o icons >/dev/null)
 CONF="{\"version\":\"$V\"}"; FEAT=()
 [ -z "${TEST:-}" ] || { FEAT=(--features selftest); CONF="{\"version\":\"$V\",\"plugins\":{\"updater\":{\"pubkey\":\"$TEST\",\"dangerousInsecureTransportProtocol\":true,\"endpoints\":[\"http://127.0.0.1:8123/latest.json\"]}}}"; }
 echo "$CONF" > desktop/target-conf.json
