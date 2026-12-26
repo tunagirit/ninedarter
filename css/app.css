@@ -506,6 +506,9 @@ table.stats td.best { color: var(--primary); font-weight: 800; }
 .bed-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .bed-choice .key { height: auto; min-height: 120px; display: flex; flex-direction: column; gap: 6px; padding: 14px 10px; font-size: 14px; font-weight: 600; text-align: center; }
 .bed-choice .key .big { font-size: 40px; font-weight: 850; line-height: 1; }
+.bed-choice.list { grid-template-columns: 1fr; }
+.bed-choice.list .key { min-height: 76px; }
+.bed-choice.list .key .big { font-size: 26px; }
 .dartpad button.bedonly { opacity: 0.6; }
 
 /* ---------- v1.0.3: home, social, chat ---------- */
@@ -1385,4 +1388,20 @@ a.btn { text-decoration: none; }
   .cricket .head .tm-row { padding: 0; min-width: 0; }
   .cricket .head .tm-row .tm-no, .cricket .head .tm-row:not(.on) .ellipsis { display: none; }
   .cricket .head .tm-row.on { padding-right: 6px; }
+}
+/* Fullboard: 15 rows on a phone */
+@media (orientation: portrait) and (max-height: 900px) {
+  .cricket.compact.long { gap: 2px; grid-auto-rows: minmax(14px, 1fr); }
+  .cricket.compact.long .cell:not(.head):not(.corner) { min-height: 14px; }
+  .cricket.compact.long .head .thrower, .cricket.compact.long .head > .avatar, .cricket.compact.long .head > .avatar-wrap { display: none; }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  .cricket.compact.long .cell.num { font-size: 13px; }
+  .cricket.compact.long .cell.num.txt { font-size: 11px; }
+}
+@media (orientation: landscape) and (max-height: 860px) {
+  .cricket.compact.long { gap: 3px; grid-auto-rows: minmax(16px, 1fr); }
+  .cricket.compact.long .cell:not(.head):not(.corner) { min-height: 16px; }
+  .cricket.compact.long .cell.num { font-size: clamp(13px, calc(2.4 * var(--vh)), 20px); }
+  .cricket.compact.long .cell.num.txt { font-size: clamp(11px, calc(2 * var(--vh)), 16px); }
 }

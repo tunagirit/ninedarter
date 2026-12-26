@@ -71,7 +71,7 @@ export function botCricketVisit(cr, me, level, simulate) {
     const st = simulate(darts); // state after darts so far
     if (st.legOver) break;
     const target = cricketKey(st, me);
-    const t = aimFor(st, me, target);
+    const t = target === 'H' && 25 in st.marks[me] ? { n: darts.length ? darts[0].n || 20 : st.numbers.find((x) => x < 25 && st.marks[me][x] >= 3) || 20, m: 1 } : aimFor(st, me, target);
     const d = throwAt(t, lv.sigma * CRICKET_SPREAD);
     // Fullboard: a double/treble on an active number goes to the bed when the number itself is already closed
     if (st.mode === 'fullboard' && d.m >= 2 && d.n !== 25 && d.n in st.marks[me]) {

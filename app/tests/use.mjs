@@ -141,6 +141,21 @@ const PARTS = {
     const q = await phone(); await q.goto(url + '#/settings'); await q.waitForTimeout(300); const [c] = await Promise.all([q.waitForEvent('filechooser'), q.getByRole('button', { name: 'Yükle', exact: true }).last().tap()]); await c.setFiles(f); await q.waitForTimeout(600); if (await q.locator('.dialog').count()) await q.locator('.dialog .actions .btn').last().tap();
     await until('the backup on another device', async () => (await saved(q)).settings.theme === 'dark'); assert.deepEqual([...p.errors, ...q.errors], []); say('keep: the backup opens on another device'); await p.context().close(); await q.context().close();
   },
+  /** Fullboard: Bull has its own row, three darts in one number can be a house */
+  async fullboard() {
+    const p = await phone(); await store(p, (s) => { s.lastSetup.cricket = { players: [], mode: 'fullboard', scoring: 'penalty', legsToWin: 1 }; }); await p.goto(url + '#/play/cricket'); await p.waitForTimeout(300); await tap(p, '.start-bar .btn'); await until('Fullboard', async () => (await saved(p)).active);
+    const cfg = (await saved(p)).active.config; assert.deepEqual([cfg.mode, cfg.houses], ['fullboard', true]); await seed(p, 'cricket', { ...cfg, players: people(2) }, []);
+    const rows = await p.locator('.cricket .cell.num').allInnerTexts(); assert.deepEqual(rows, ['20', '19', '18', '17', '16', '15', '14', '13', '12', '11', '10', 'Bull', 'D', 'T', 'House']); await shot(p, 'fullboard');
+    const key = (n) => p.evaluate((n) => [...document.querySelectorAll('.dartpad button')].find((b) => b.textContent.trim() === n).click(), n), last = async (k) => { await until('visit ' + k, async () => (await saved(p)).active.actions.length === k); return (await saved(p)).active.actions[k - 1].darts; };
+    const mult = (n) => p.locator('.input-panel .seg').nth(n).tap(), marks = (name) => p.evaluate((name) => { const row = [...document.querySelectorAll('.cricket .crow')].find((r) => r.querySelector('.num')?.textContent === name); return [...row.querySelectorAll('.cell:not(.num)')].map((c) => +(c.querySelector('.mark')?.getAttribute('aria-label') || 0)); }, name);
+    const two20d = async () => { await key('20'); await p.waitForTimeout(60); await key('20'); await p.waitForTimeout(60); await mult(1); await key('20'); await p.locator('.bed-choice.list .key').first().waitFor(); };
+    await two20d(); await shot(p, 'fullboard-house'); assert.equal(await p.locator('.bed-choice .key').count(), 3); await p.locator('.bed-choice .key').nth(0).tap(); assert.equal((await last(1))[2].house, true); assert.deepEqual([await marks('House'), await marks('20')], [[1, 0], [0, 0]]);
+    await two20d(); await p.locator('.bed-choice .key').nth(1).tap(); await last(2); assert.deepEqual([await marks('20'), await marks('D')], [[0, 3], [0, 0]]);
+    await two20d(); await p.locator('.bed-choice .key').nth(2).tap(); await last(3); assert.deepEqual([await marks('20'), await marks('D')], [[2, 3], [1, 0]]);
+    for (let i = 0; i < 3; i++) { await key('5'); await p.waitForTimeout(60); } await last(4); assert.deepEqual(await marks('House'), [1, 1]); // 5 is no target: a house without asking
+    await key('Bull'); await p.waitForTimeout(60); await key('Red Bull'); await p.waitForTimeout(60); await key('19'); await last(5); assert.deepEqual([await marks('Bull'), await marks('House')], [[3, 0], [1, 1]]);
+    assert.deepEqual(p.errors, []); await p.context().close(); say('fullboard: Bull, Double, Triple, House');
+  },
   /** Undo first takes back what is not entered yet: the last dart or digit, also while the full visit is still shown */
   async undo() {
     const Q = { darts: [['20', '20', '1'], ['5']], cricket: [['20', '19', '18'], ['20']] };
@@ -219,8 +234,9 @@ const PARTS = {
     for (const s of sizes) bad.push(...(await Promise.all(all([
       ...[2, 4, 6, 8].map((n) => () => look(`x01-${n}-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(n) }), v)), () => look(`x01-8-darts-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), start: 170 }), v, { inputMode: 'darts' }),
       () => look(`teams-large-${s[0]}x${s[1]}`, s, 'x01', teams, v, big), () => look(`teams-${s[0]}x${s[1]}`, s, 'x01', teams, v), () => look(`teams-2x4-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), teams: [[0, 2, 4, 6], [1, 3, 5, 7]] }), v), () => look(`teams-4x2-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), teams: [[0, 4], [1, 5], [2, 6], [3, 7]], start: 170 }), v), () => look(`cricket-teams-${s[0]}x${s[1]}`, s, 'cricket', { ...cr('cricket', 4), teams: [[0, 2], [1, 3]] }, []), () => look(`x01-8-large-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8) }), v, big),
-      ...['cricket', 'tactics'].flatMap((m) => [2, 4].map((n) => () => look(`${m}-${n}-${s[0]}x${s[1]}`, s, 'cricket', cr(m, n), []))),
+      ...['cricket', 'tactics', 'fullboard'].flatMap((m) => [2, 4].map((n) => () => look(`${m}-${n}-${s[0]}x${s[1]}`, s, 'cricket', { ...cr(m, n), houses: true }, []))),
     ]))).filter(Boolean));
+    for (const s of [[1699, 918], [1280, 720], [1024, 640]]) bad.push(...(await Promise.all([2, 4].map((n) => look(`fullboard-${n}-${s[0]}x${s[1]}`, s, 'cricket', { ...cr('fullboard', n), houses: true }, [])))).filter(Boolean)); // computers
     if (bad.length) { const e = new Error(); e.stack = '\n   ' + bad.map((x) => x.slice(0, 200)).join('\n   '); throw e; } say('layout: 2 to 8 players, teams, cricket and tactics on', sizes.map((s) => s.join('x')).join(', '));
   },
   /** The camera refuses, forgets or is slow; the light and the zoom go together */

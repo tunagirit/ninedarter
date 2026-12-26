@@ -115,6 +115,30 @@ fn cricket_scoring() {
     assert_eq!((r.points[0], r.finished), (60, false));
 }
 #[test]
+fn fullboard_bull_and_house() {
+    let c = cc(jo! { "mode": "fullboard", "houses": true });
+    let (dd, tt, h) = (cricket::BED_D, cricket::BED_T, cricket::HOUSE);
+    assert_eq!(cricket::targets_of(&c), [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 25, dd, tt, h]);
+    let r = cricket::compute(&c, &[v([s(25), dbl(25)])]);
+    assert_eq!((r.mark_of(0, 25), r.mark_of(0, h)), (3, 0));
+    let (start, dart) = (cricket::compute(&c, &[]), |n, m| nd_core::darts::d(n, m));
+    let kinds = |l: Vec<nd_core::darts::Dart>| l.iter().map(|x| (x.house, x.bed == Some(true))).collect::<Vec<_>>();
+    // 20 20 D20: the house, 4 x 20, or 2 x 20 and a double
+    assert_eq!(kinds(start.choices(&[dart(20, 1), dart(20, 1)], dart(20, 2))), [(true, false), (false, false), (false, true)]);
+    assert_eq!(kinds(start.choices(&[dart(20, 1), dart(20, 3)], dart(20, 1))), [(true, false), (false, false)]);
+    assert_eq!(kinds(start.choices(&[dart(5, 1), dart(5, 1)], dart(5, 1))), [(true, false)]); // nothing else to give
+    assert_eq!(kinds(start.choices(&[dart(20, 1), dart(19, 1)], dart(20, 1))), [(false, false)]);
+    assert_eq!(kinds(start.choices(&[dart(0, 1), dart(0, 1)], dart(0, 1))), [(false, false)]);
+    let house = |n: i32, m: i32| jo! { "n": n, "m": m, "house": true };
+    let r = cricket::compute(&c, &[v([t(20), t(20), house(20, 3)])]);
+    assert_eq!((r.mark_of(0, h), r.mark_of(0, 20), r.mark_of(0, tt), r.legs.len()), (1, 0, 0, 0));
+    let r = cricket::compute(&c, &[v([s(20), s(19), house(20, 1)])]); // not one number: no house
+    assert_eq!((r.mark_of(0, h), r.mark_of(0, 20)), (0, 2));
+    // a match from before keeps its rules
+    let r = cricket::compute(&cc(jo! { "mode": "fullboard" }), &[v([s(25), dbl(25), s(5)])]);
+    assert_eq!((r.has(0, 25), r.mark_of(0, h)), (false, 3));
+}
+#[test]
 fn akyaka_and_limit() {
     let r = cricket::compute(&cc(jo! { "mode": "akyaka" }), &[v([t(19), t(20), s(19)])]);
     assert_eq!((r.mark_of(0, 19), r.mark_of(0, 20), r.next_target(0)), (1, 3, Some(19)));

@@ -801,6 +801,45 @@ fn key_label(x: i32) -> String {
         _ => cricket::target_name(x),
     }
 }
+/// What the darts of a visit are written as: marks on the number, on the double and on the treble bed
+fn written(l: &[Dart], active: bool) -> Vec<(String, i32)> {
+    let bed = |m| l.iter().filter(|d| d.m == m && d.n != 25 && (d.bed == Some(true) || !active)).count() as i32;
+    let num = l.iter().filter(|d| d.n == 25 || (active && d.bed != Some(true))).map(|d| d.m).sum();
+    [(key_label(l[0].n), num), (t("game.double").to_string(), bed(2)), (t("game.treble").to_string(), bed(3))].into_iter().filter(|x| x.1 > 0).collect()
+}
+/// Fullboard, three darts in one number: the house, or the marks they would give?
+fn house_choice(rest: Vec<Dart>, l: Vec<Dart>, active: bool) -> impl Future<Output = Option<Dart>> {
+    open_dialog(move |_, close| {
+        let (rest, l) = (rest.clone(), l.clone());
+        move || html! { <>
+            <div class="icon-head">{icon_s("call_split", 32)}</div>
+            <div class="headline-s" style="text-align:center">{rest.iter().chain([&l[0]]).map(|d| crick_label(&Dart { house: false, ..*d })).collect::<Vec<_>>().join(" · ")}</div>
+            <div class="body-m muted" style="text-align:center">{tv("fb.houseQ", &[("n", &key_label(l[0].n))])}</div>
+            <div class="bed-choice list">
+                { for l.iter().map(|x| {
+                    let (x, close) = (*x, close.clone());
+                    let w = if x.house { vec![("House".to_string(), 1)] } else { written(&rest.iter().copied().chain([x]).collect::<Vec<_>>(), active) };
+                    html! { <button class={if x.house { "key ok" } else { "key alt" }} onclick={move |_: MouseEvent| close.with(x)}>
+                        <span class="big">{w.iter().map(|x| x.0.clone()).collect::<Vec<_>>().join(" + ")}</span>
+                        <span>{w.iter().map(|x| tv("fb.marks", &[("n", &x.0), ("m", &x.1)]).to_string()).collect::<Vec<_>>().join(" + ")}</span>
+                    </button> }
+                }) }
+            </div>
+            <div class="actions">{btn("text", "", t("common.cancel"), { let close = close.clone(); move || close.cancel() })}</div>
+        </> }
+    })
+}
+/// The dart as the player wants it counted; None: taken back
+async fn count_as(s: Rc<Cricket>, rest: Vec<Dart>, d: Dart) -> Option<Dart> {
+    let l = s.choices(&rest, d);
+    if l.len() == 1 {
+        return Some(l[0]);
+    }
+    if l[0].house {
+        return house_choice(rest, l, s.has(0, d.n)).await;
+    }
+    bed_choice(d).await.map(|bed| Dart { bed: bed.then_some(true), ..d })
+}
 /// Fullboard double/treble: marks on the number, or one mark on the double/treble bed? true = the bed
 fn bed_choice(d: Dart) -> impl Future<Output = Option<bool>> {
     open_dialog(move |_, close| {
@@ -821,6 +860,7 @@ fn crick_label(d: &Dart) -> String {
     let l = match d.m { 3 => "T", 2 => "D", _ => "" };
     match (d.n, d.m) {
         (0, _) => "–".into(),
+        _ if d.house => format!("{}→H", crick_label(&Dart { house: false, ..*d })),
         (25, 2) => "RB".into(),
         (25, _) => "B".into(),
         (n, _) => format!("{l}{n}{}", if d.bed == Some(true) { format!("→{l}") } else { String::new() }),
@@ -845,12 +885,9 @@ fn cricket_game(c: Cx) -> impl Fn() -> Html + 'static {
         on_bull: Rc::new(bull),
         done: Rc::new(move |l| l.len() >= 3 || m.s().preview(l).leg_over),
         submit: Rc::new(submit),
-        ask: full.then(|| Rc::new(move |d: Dart| Box::pin(async move {
-            if !m.s().needs_bed_choice(&d) {
-                return Some(d);
-            }
-            let bed = bed_choice(d).await == Some(true);
-            Some(Dart { bed: bed.then_some(true), ..d })
+        ask: full.then(|| Rc::new(move |rest: Vec<Dart>, d: Dart| Box::pin(async move {
+            // the camera saw the dart: without an answer it counts for the number
+            Some(count_as(m.s(), rest, d).await.unwrap_or(d))
         }) as std::pin::Pin<Box<dyn Future<Output = Option<Dart>>>>) as super::camera::AskDart),
     });
     let pending = with!(cam; move || if cam.on() { cam.darts() } else { manual.get() });
@@ -880,15 +917,12 @@ fn cricket_game(c: Cx) -> impl Fn() -> Html + 'static {
             mult.set(1);
         }
         spawn(async move {
-            if m.s().needs_bed_choice(&x) {
+            if full {
                 asking.set(true);
-                let bed = bed_choice(x).await;
+                let r = count_as(m.s(), manual.get(), x).await;
                 asking.set(false);
-                match bed {
-                    None => return,
-                    Some(true) => x.bed = Some(true),
-                    _ => {}
-                }
+                let Some(r) = r else { return };
+                x = r;
             }
             manual.upd(|l| l.push(x));
             let l = manual.get();
@@ -1029,7 +1063,7 @@ fn cricket_game(c: Cx) -> impl Fn() -> Html + 'static {
                 <div class="board-free">{mult_seg(mult)}</div>
             </> }
         } else {
-            let bull_dead = if dead(25) || (targets.contains(&cricket::HOUSE) && dead(cricket::HOUSE)) { " closed" } else { "" };
+            let bull_dead = if dead(if targets.contains(&25) { 25 } else { cricket::HOUSE }) { " closed" } else { "" };
             let send = move |_: MouseEvent| m.lock(10, move || {
                 let mut l = manual.get();
                 l.resize(3, MISS);
@@ -1057,7 +1091,7 @@ fn cricket_game(c: Cx) -> impl Fn() -> Html + 'static {
             <div class={if board { "game cricket-board-mode" } else { "game" }}>
                 {game_top(&a, sub, Html::default(), Menu::Cricket { board: can_board }, m.back(!darts.is_empty(), with!(cam; move || if cam.on() { cam.take_back() } else { pop(manual) })))}
                 <div class="game-body">
-                    <div class={if targets.len() > 8 { "cricket compact" } else { "cricket" }}>
+                    <div class={match targets.len() { 13.. => "cricket compact long", 9.. => "cricket compact", _ => "cricket" }}>
                         <div class="crow headrow" style={cols.clone()}>
                             if !mirror { {corner.clone()} }
                             { for (0..s.n).map(|i| html! { <>if mirror && i == 1 { {corner.clone()} }{head(i)}</> }) }

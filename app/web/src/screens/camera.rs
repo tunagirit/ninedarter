@@ -748,7 +748,7 @@ pub fn fix_dialog(f: Fix) -> impl Future<Output = Option<Fixed>> {
 // ---------- the panel in the game ----------
 const HOLD: i32 = 4000; // after the last dart: time to correct it before the visit is entered
 
-pub type AskDart = Rc<dyn Fn(Dart) -> Pin<Box<dyn Future<Output = Option<Dart>>>>>;
+pub type AskDart = Rc<dyn Fn(Vec<Dart>, Dart) -> Pin<Box<dyn Future<Output = Option<Dart>>>>>;
 /// What a game screen tells the camera
 #[derive(Clone)]
 pub struct Rules {
@@ -762,26 +762,27 @@ pub struct Rules {
     /// is the visit over (third dart, bust, checkout)?
     pub done: Rc<dyn Fn(&[Dart]) -> bool>,
     pub submit: Rc<dyn Fn(Vec<Dart>)>,
-    /// for darts that need a choice (Fullboard)
+    /// for darts that need a choice (Fullboard): the other darts of the visit, the dart
     pub ask: Option<AskDart>,
 }
 #[derive(Clone, Default)]
 struct Shot {
     l: Lesson,
     bed: bool,
+    house: bool,
     sure: bool,
     /// it is a miss because it bounced / fell
     why: Option<&'static str>,
 }
 impl Shot {
     fn miss(sure: bool, why: Option<&'static str>, picture: Option<Pic>) -> Shot {
-        Shot { l: Lesson { n: 0, m: 1, h0: learned_h0(), picture, ..Default::default() }, sure, why, bed: false }
+        Shot { l: Lesson { n: 0, m: 1, h0: learned_h0(), picture, ..Default::default() }, sure, why, bed: false, house: false }
     }
     fn dart(&self) -> Dart {
-        Dart { n: self.l.n, m: self.l.m, bed: self.bed.then_some(true) }
+        Dart { n: self.l.n, m: self.l.m, bed: self.bed.then_some(true), house: self.house }
     }
     fn is(&mut self, d: Dart) {
-        (self.l.n, self.l.m, self.bed) = (d.n, d.m, d.bed == Some(true));
+        (self.l.n, self.l.m, self.bed, self.house) = (d.n, d.m, d.bed == Some(true), d.house);
     }
 }
 fn plain(l: &[Shot]) -> Vec<Dart> {
@@ -891,7 +892,7 @@ impl Cam {
         }
         haptic(20);
         if let Some(ask) = &self.rules.ask {
-            let Some(d) = ask(s.dart()).await else { return };
+            let Some(d) = ask(self.darts(), s.dart()).await else { return };
             s.is(d);
         }
         self.shots.upd(|l| l.push(s));
@@ -982,9 +983,10 @@ impl Cam {
                 return self.shots.set(l);
             }
             (Some(Fixed::Is { mut dart, tip, .. }), _) => {
-                dart.bed = None;
+                (dart.bed, dart.house) = (None, false);
+                l.iter_mut().for_each(|s| s.house = false);
                 if let Some(ask) = &self.rules.ask {
-                    let Some(d) = ask(dart).await else { return };
+                    let Some(d) = ask(l.iter().enumerate().filter(|(k, _)| Some(*k) != i).map(|(_, s)| s.dart()).collect(), dart).await else { return };
                     dart = d;
                 }
                 new.is(dart);
@@ -1102,7 +1104,7 @@ pub fn use_camera(c: Cx, rules: Rules) -> Cam {
     c.watch(
         with!(me; move || {
             let runs = me.on() && (me.over() || me.pulled.get()) && !me.fixing.get() && !me.held.get();
-            (runs, me.shots.with(|l| l.iter().map(|s| (s.l.n, s.l.m, s.bed, s.l.fixed)).collect::<Vec<_>>()))
+            (runs, me.shots.with(|l| l.iter().map(|s| (s.l.n, s.l.m, s.bed, s.house, s.l.fixed)).collect::<Vec<_>>()))
         }),
         with!(me; move |(runs, _)| {
             clock.stop();
