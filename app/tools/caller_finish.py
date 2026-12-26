@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 SR = 44100
-LEVEL = {'game-shot': 4200, 'match': 4300, 'no-score': 3000, 'bust': 3200, 'draw': 3200, 'require': 3100}
+LEVEL = {'game-shot': 4200, 'match': 4700, 'no-score': 3000, 'bust': 3200, 'draw': 3200, 'require': 3100}
 
 
 def level(name):

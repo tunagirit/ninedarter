@@ -36,7 +36,7 @@ export function scores() {
 }
 const SAID = {
   tr: { 'no-score': 'sayı yok.', bust: 'bast!', 'game-shot': 'oyun bitti!', match: 'oyun ve maç!', draw: 'berabere.', require: 'gerekiyor.' },
-  en: { 'no-score': 'no score.', 'game-shot': 'game shot!', match: 'game shot and the match!', draw: "it's a draw.", require: 'you require', 140: 'one hundred and fooorty!' },
+  en: { 'no-score': 'no score.', 'game-shot': 'game shot!', match: 'game shot! [very excited] and the match!!', draw: "it's a draw.", require: 'you require', 140: 'one hundred and fooorty!' },
 };
 const loud = (id) => +id >= 100 || id === 'game-shot' || id === 'match'; // small scores dry, from 100 on with excitement
 /** [{ id, lang, text, loud }] */
