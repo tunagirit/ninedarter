@@ -8,7 +8,7 @@ use crate::ui::*;
 use crate::view::*;
 use nd_core::darts::{r, segment_at, Dart, BOARD_ORDER, MISS};
 use nd_core::i18n::{t, tv};
-use nd_core::{json::J, state};
+use nd_core::state;
 use nd_vision::*;
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -150,6 +150,8 @@ struct Hand {
     /// close-up of the board: middle and radius
     focus: Cell<Option<(P, f64)>>,
     zoomed: Cell<bool>,
+    /// the zoom the picture has now (the camera may be behind the slider)
+    at: Cell<f64>,
     started: Cell<bool>,
     drag: Cell<Option<usize>>,
     last: Cell<P>,
@@ -193,6 +195,7 @@ impl Wizard {
             match cam::open_camera(&id).await {
                 Ok(Some(i)) => {
                     self.zoom.set(i.zoom.value);
+                    self.h.at.set(if i.zoom.value > 0.0 { i.zoom.value } else { i.zoom.one() });
                     self.info.set(Some(i));
                     self.torch.set(false);
                     self.step.set(Step::Aim);
@@ -233,14 +236,45 @@ impl Wizard {
     fn set_zoom(&self, v: f64) {
         self.zoom.set(v);
         if !self.info.with(|i| i.as_ref().is_some_and(|i| i.zoom.soft)) {
-            cam::cam_option(J::obj().with("zoom", v));
+            cam::cam_option("zoom", v);
+        }
+    }
+    /// The camera answered: points set by hand move with the picture; a zoom it refuses is done by the app.
+    fn answered(&self, (k, v, ok): (&str, f64, bool)) {
+        let (h, soft) = (self.h, self.info.with(|i| i.as_ref().is_none_or(|i| i.zoom.soft)));
+        match (k, ok) {
+            ("zoom", true) if v > 0.0 && !soft => {
+                let by = v / h.at.replace(v);
+                if let (Step::Fit, Some(p), Some((w, ht))) = (self.step.get(), h.pts.get(), video_size()) {
+                    let to = |q: P| (w / 2.0 + (q.0 - w / 2.0) * by, ht / 2.0 + (q.1 - ht / 2.0) * by);
+                    let p = p.map(to);
+                    if valid(&p, (w, ht)) {
+                        h.pts.set(Some(p));
+                        h.focus.set(h.focus.get().map(|(m, r)| (to(m), r * by)));
+                    }
+                }
+            }
+            ("zoom", false) if !soft => {
+                let v = (v / h.at.get().max(0.01)).clamp(1.0, 4.0);
+                self.info.upd(|i| if let Some(i) = i {
+                    i.zoom = cam::Zoom { min: 1.0, max: 4.0, step: 0.1, value: 1.0, soft: true };
+                });
+                h.hits.set(0);
+                self.zoom.set(v);
+            }
+            ("torch", false) => self.torch.set(false),
+            _ => {}
         }
     }
     /// The slider: the board is not taken while a finger is still on it.
     fn slide(&self, v: f64) {
-        self.h.hits.set(0);
-        self.h.zoomed.set(true);
+        let h = self.h;
+        h.hits.set(0);
+        h.zoomed.set(true);
         self.hold.set(0);
+        if let Some((m, _)) = h.focus.get().filter(|_| self.step.get() == Step::Fit && self.info.with(|i| i.as_ref().is_some_and(|i| i.zoom.soft))) {
+            h.focus.set(Some((m, f64::INFINITY))); // the slider decides instead of the close-up
+        }
         self.set_zoom(v);
     }
     /// How much the app itself enlarges the picture (1: the camera does it)
@@ -426,6 +460,7 @@ fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
         w.open(String::new());
     }
     c.every(260, move || w.look());
+    c.hear(&cam::CAM_OPTION, move |e| w.answered(*e));
     let (canvas, loupe) = (NodeRef::default(), NodeRef::default());
     frames(with!(canvas, loupe; move || {
         if let Some(c) = canvas.cast::<HtmlCanvasElement>().filter(|_| w.step.get() != Step::Intro) {
@@ -473,7 +508,7 @@ fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
             }
         };
         let light = move || {
-            cam::cam_option(J::obj().with("torch", !torch));
+            cam::cam_option("torch", !torch);
             w.torch.set(!torch);
         };
         let tip = found.map(|a| if a < 15.0 { "cam.angleFlat" } else if a > 58.0 { "cam.angleSteep" } else { "cam.angleGood" });
@@ -499,6 +534,7 @@ fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
                 } else {
                     <div class="title-m">{t("cam.fitT")}</div>
                     <div class="body-m muted">{t("cam.fitS")}</div>
+                    {zoom}
                     <div class="cam-tools">{btn("tonal s", "center_focus_strong", t("cam.auto"), move || w.auto())}
                         {icon_btn("tonal", "rotate_left", t("cam.rotL"), move || w.turn(-1.0))}
                         {icon_btn("tonal", "rotate_right", t("cam.rotR"), move || w.turn(1.0))}</div>
@@ -732,6 +768,15 @@ impl Cam {
     }
     pub fn darts(&self) -> Vec<Dart> {
         self.shots.with(|l| plain(l))
+    }
+    /// Undo: the last dart that is not entered yet. False: there is none.
+    pub fn take_back(&self) -> bool {
+        match self.shots.with(Vec::len) {
+            0 => return false,
+            1 => self.clear(),
+            _ => self.shots.upd(|l| l.truncate(l.len() - 1)),
+        }
+        true
     }
     fn over(&self) -> bool {
         let l = self.darts();

@@ -49,7 +49,7 @@ function applyVisit(s, config, a) {
   if (a.darts) {
     const ev = evaluateDarts(before, a.darts, s.rules, s.opened[side]);
     s.opened[side] = ev.opened;
-    v = { p, s: side, before, score: ev.score, bust: ev.bust, checkout: ev.checkout, dartsUsed: ev.dartsUsed, dbl: ev.dbl, darts: a.darts };
+    v = { p, s: side, before, score: ev.score, bust: ev.bust, checkout: ev.checkout, dartsUsed: ev.bust ? 3 : ev.dartsUsed, dbl: ev.dbl, darts: a.darts };
   } else {
     const sc = a.score;
     const after = before - sc;
@@ -149,7 +149,7 @@ export function stats(s, config) {
   const allLegs = [...s.legs, ...(s.visits.length ? [{ visits: s.visits, winner: null }] : [])];
   return config.players.map((_, p) => {
     const mySide = s.sides.findIndex((sd) => sd.includes(p));
-    const st = { points: 0, darts: 0, f9points: 0, f9darts: 0, t180: 0, t140: 0, t100: 0, t60: 0, high: 0, hiCo: 0, checkouts: 0, dblDarts: 0, bestLeg: null, legsWon: s.totalLegsWon[mySide], busts: 0, visits: 0 };
+    const st = { points: 0, darts: 0, f9points: 0, f9darts: 0, t180: 0, t140: 0, t100: 0, t60: 0, high: 0, hiCo: 0, checkouts: 0, coDbl: 0, dblDarts: 0, bestLeg: null, legsWon: s.totalLegsWon[mySide], busts: 0, visits: 0 };
     for (const leg of allLegs) {
       let k = 0, legDarts = 0;
       for (const v of leg.visits) {
@@ -163,13 +163,13 @@ export function stats(s, config) {
         if (sc > st.high) st.high = sc;
         if (v.bust) st.busts++;
         st.dblDarts += v.dbl || 0;
-        if (v.checkout) { st.checkouts++; if (v.score > st.hiCo) st.hiCo = v.score; }
+        if (v.checkout) { st.checkouts++; if (v.dbl) st.coDbl++; if (v.score > st.hiCo) st.hiCo = v.score; }
       }
-      if (leg.winner === mySide && st.visits && (st.bestLeg === null || legDarts < st.bestLeg)) st.bestLeg = legDarts;
+      if (leg.winner === mySide && !leg.bulloff && st.visits && (st.bestLeg === null || legDarts < st.bestLeg)) st.bestLeg = legDarts;
     }
     st.avg = st.darts ? (st.points / st.darts) * 3 : 0;
     st.f9avg = st.f9darts ? (st.f9points / st.f9darts) * 3 : 0;
-    st.coPct = st.dblDarts ? (st.checkouts / st.dblDarts) * 100 : 0;
+    st.coPct = st.dblDarts ? (st.coDbl / st.dblDarts) * 100 : 0;
     return st;
   });
 }

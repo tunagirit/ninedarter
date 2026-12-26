@@ -74,7 +74,7 @@ function buildTable(out) {
   const finishers = ALL_DARTS.filter((d) => isFinishDart(d, out));
   // table[k][v] = best route with exactly <= k darts
   const t = { 1: {}, 2: {}, 3: {} };
-  for (let v = 2; v <= 180; v++) {
+  for (let v = 1; v <= 180; v++) {
     let b1 = null, b2 = null, b3 = null;
     for (const f of finishers) {
       const fv = dartValue(f), fp = finishPenalty(f);

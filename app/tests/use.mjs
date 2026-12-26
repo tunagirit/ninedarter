@@ -35,6 +35,14 @@ const tap = (p, s) => p.locator(s).first().tap();
 const type = async (p, v) => { for (const d of String(v)) await p.locator('.keypad .key', { hasText: new RegExp(`^${d}$`) }).first().tap(); await tap(p, '.keypad .key.ok'); };
 const say = (...a) => console.log('✓', ...a);
 let n = 0; const shot = async (p, name) => process.env.SHOTS && p.screenshot({ path: join(process.env.SHOTS, `${name}.png`) });
+const people = (n) => ["Ada", "Deniz", "Kerem", "Zeynep", "Mustafa", "Ece", "Burak", "Selin"].slice(0, n).map((name, i) => ({ id: "t" + i, name, hue: i * 40, shape: "cookie", kind: "offline" }));
+const X01 = (o = {}) => ({ players: people(1), start: 501, in: "straight", out: "double", sets: false, fmt: "first", legsN: 3, setsN: 1, legsToWin: 1, setsToWin: 1, rounds: 0, ...o });
+/** All of them, and every fault that shows up */
+const each = async (l) => { const e = (await Promise.allSettled(l)).filter((r) => r.reason).map((r) => String(r.reason.message).replace(/\s+/g, " ").slice(0, 260)); if (e.length) { const x = new Error(e.join("\n   ")); x.stack = x.message; throw x; } };
+/** Change the saved data and open the page again */
+const store = async (p, f, arg) => { await p.evaluate(([f, arg]) => { const k = "ninedarter:v1", s = JSON.parse(localStorage.getItem(k)); (0, eval)("(" + f + ")")(s, arg); localStorage.setItem(k, JSON.stringify(s)); }, [String(f), arg]); await p.reload(); await p.waitForSelector("#app .shell"); };
+/** A running match */
+const seed = async (p, type, config, actions, settings = {}) => { await store(p, (s, [type, config, actions, settings]) => { Object.assign(s.settings, settings); s.active = { id: "seed", type, config, actions, started: Date.now() }; }, [type, config, actions, settings]); await p.goto(url + "#/game"); await p.waitForSelector(".game-top"); };
 const PARTS = {
   /** X01 with the keypad, from an empty device: players, bust, undo, checkout, result, history, statistics, rematch */
   async play() {
@@ -133,7 +141,155 @@ const PARTS = {
     const q = await phone(); await q.goto(url + '#/settings'); await q.waitForTimeout(300); const [c] = await Promise.all([q.waitForEvent('filechooser'), q.getByRole('button', { name: 'Yükle', exact: true }).last().tap()]); await c.setFiles(f); await q.waitForTimeout(600); if (await q.locator('.dialog').count()) await q.locator('.dialog .actions .btn').last().tap();
     await until('the backup on another device', async () => (await saved(q)).settings.theme === 'dark'); assert.deepEqual([...p.errors, ...q.errors], []); say('keep: the backup opens on another device'); await p.context().close(); await q.context().close();
   },
+  /** Undo first takes back what is not entered yet: the last dart or digit, also while the full visit is still shown */
+  async undo() {
+    const Q = { darts: [['20', '20', '1'], ['5']], cricket: [['20', '19', '18'], ['20']] };
+    const back = (p) => p.locator('.btn:has-text("undo")').first();
+    const hit = (p, l) => p.evaluate(async (l) => { for (const n of l) { [...document.querySelectorAll('.game .input-panel button')].find((b) => b.textContent.trim() === n || b.textContent.trim().endsWith(n)).click(); await new Promise((r) => setTimeout(r, 25)); } }, l);
+    const now = (p) => p.evaluate(() => { const b = [...document.querySelectorAll('.game-top .btn')].find((b) => /undo/.test(b.textContent)); b.click(); });
+    const run = async (name, type, config, actions, full, one, settings = {}, slots = '.slot.filled') => {
+      const p = await phone(); await seed(p, type, config, actions, settings); const k = actions.length, l = async () => (await saved(p)).active.actions;
+      await hit(p, full); await now(p); await p.waitForTimeout(900); assert.deepEqual(await l(), actions, `${name}: undo right after the last dart`); assert.equal(await p.locator(slots).count(), full.length - 1, name);
+      for (let i = 1; i < full.length; i++) await now(p).then(() => p.waitForTimeout(40)); assert.equal(await p.locator(slots).count(), 0, name); assert.equal((await l()).length, k, name);
+      await hit(p, one); await p.waitForTimeout(60); await back(p).tap(); await p.waitForTimeout(200); assert.deepEqual(await l(), actions, `${name}: undo with one dart thrown`); assert.equal(await p.locator(slots).count(), 0, name);
+      await back(p).tap(); await until(`${name}: the entered visit`, async () => (await l()).length === k - 1); assert.deepEqual(p.errors, []); await p.context().close(); say('undo:', name);
+    };
+    const two = { players: people(2) }, d = (n) => ({ darts: [{ n, m: 1 }, { n, m: 1 }, { n, m: 1 }] });
+    await each([
+      run('x01, dart by dart', 'x01', X01({ players: people(2) }), [{ score: 100, dbl: 0 }], ...Q.darts, { inputMode: 'darts' }),
+      run('cricket', 'cricket', { ...two, mode: 'cricket', scoring: 'penalty', rounds: 0, legsToWin: 1 }, [d(20)], ...Q.cricket),
+      run('shanghai', 'shanghai', { ...two, rounds: 7 }, [{ darts: [{ m: 1 }, { m: 0 }, { m: 0 }] }], ['S1', 'S1', 'T1'], ['S1']),
+      run('around the clock', 'atc', { ...two, mode: 'any', bull: true, skip: false }, [{ hits: [true, false, false] }], ['İsabet', 'İsabet', 'Iska'], ['İsabet']),
+      (async () => { // one tap ends the visit: 0.12 s to take it back
+        const p = await phone(); await seed(p, 'bobs27', { ...two, outAtZero: true }, [{ hits: 1 }]); await hit(p, ['2']); await now(p); await p.waitForTimeout(400); assert.deepEqual((await saved(p)).active.actions, [{ hits: 1 }]); await p.context().close(); say('undo: one tap');
+      })(),
+      (async () => { // the keypad: the typed digits
+        const p = await phone(); await seed(p, 'x01', X01({ players: people(2) }), [{ score: 100, dbl: 0 }]); await p.locator('.keypad .key', { hasText: /^5$/ }).tap(); await back(p).tap(); await p.waitForTimeout(150); assert.equal((await saved(p)).active.actions.length, 1); assert.equal(await p.locator('.entry .value.placeholder').count(), 1);
+        await back(p).tap(); await until('the visit', async () => (await saved(p)).active.actions.length === 0); await p.context().close(); say('undo: keypad');
+      })(),
+      (async () => { // around the clock has a key for the last dart too
+        const p = await phone(); await seed(p, 'atc', { ...two, mode: 'any', bull: true, skip: false }, [{ hits: [true, false, false] }]); await hit(p, ['İsabet']); await p.locator('.input-panel .key:has-text("backspace")').tap(); assert.equal(await p.locator('.slot.filled').count(), 0); await p.context().close(); say('undo: around the clock, delete key');
+      })(),
+    ]);
+  },
+  /** Small faults of the rules on the screen */
+  async rules() {
+    await each([
+      (async () => {
+        const p = await phone(); await seed(p, 'x01', X01({ out: 'straight', start: 61 }), [{ score: 60, dbl: 0 }]); await type(p, 1); await p.waitForTimeout(400); for (let j = 0; j < 3 && (await p.locator('.dialog').count()); j++) { await p.locator('.dialog .btn.filled').last().tap(); await p.waitForTimeout(300); }
+        await until('1 left, straight out: finished', async () => !(await saved(p)).active, 4000); await p.context().close(); say('rules: 1 left can be finished');
+      })(),
+      (async () => {
+        const p = await phone(); await seed(p, 'x01', X01({ in: 'double' }), []); await type(p, 180); await p.waitForTimeout(500); assert.equal((await saved(p)).active.actions.length, 0, 'double in: 180'); for (let i = 0; i < 3; i++) await p.locator('.keypad .key').nth(9).tap(); await type(p, 170); await until('170 is possible', async () => (await saved(p)).active.actions.length === 1, 4000); await p.context().close(); say('rules: double in');
+      })(),
+      (async () => { // the own start score
+        const p = await phone(); await p.goto(url + '#/play/x01'); const box = p.locator('input.textfield[type=number]'); await p.locator('.seg').filter({ hasText: 'Özel' }).first().tap(); await box.fill(''); await box.pressSequentially('170', { delay: 40 }); assert.equal(await box.inputValue(), '170');
+        await box.fill(''); await p.waitForTimeout(100); assert.equal(await box.inputValue(), ''); await box.pressSequentially('1', { delay: 40 }); await box.blur(); await p.waitForTimeout(100); assert.equal(await box.inputValue(), '2'); await box.fill(''); await box.pressSequentially('170', { delay: 40 }); await tap(p, '.start-bar .btn'); await until('the game', async () => (await saved(p)).active); assert.equal((await saved(p)).active.config.start, 170); await p.context().close(); say('rules: own start score');
+      })(),
+      (async () => { // "best of" is an odd number of legs
+        const p = await phone(); await p.goto(url + '#/play/x01'); await p.locator('.seg').filter({ hasText: 'En iyi' }).first().tap(); const n = async () => +(await p.locator('[role=group] .headline-m').first().innerText()), seen = [await n()]; for (let i = 0; i < 3; i++) { await p.locator('[role=group]').first().locator('.btn').last().tap(); await p.waitForTimeout(60); seen.push(await n()); } assert(seen.every((x) => x % 2), seen.join(' '));
+        await p.locator('.seg').filter({ hasText: 'İlk' }).first().tap(); await p.locator('[role=group]').first().locator('.btn').last().tap(); await p.waitForTimeout(60); assert.equal((await n()) % 2, 0); await p.locator('.seg').filter({ hasText: 'En iyi' }).first().tap(); await p.waitForTimeout(60); assert((await n()) % 2); await p.context().close(); say('rules: best of', seen.join(' '));
+      })(),
+      (async () => { // Akyaka keeps its own setup
+        const p = await phone(), last = { players: [], mode: 'tactics', scoring: 'master', legsToWin: 1 }; await store(p, (s) => { s.lastSetup.cricket = { players: s.lastSetup.cricket?.players || [], mode: 'tactics', scoring: 'master', legsToWin: 1 }; }); await p.goto(url + '#/play/akyaka'); await p.waitForTimeout(300); await tap(p, '.start-bar .btn'); await until('Akyaka', async () => (await saved(p)).active);
+        const s = await saved(p); assert.equal(s.active.config.mode, 'akyaka'); assert.deepEqual([s.lastSetup.cricket.mode, s.lastSetup.cricket.scoring], [last.mode, last.scoring]); await p.context().close(); say('rules: Akyaka leaves the Cricket setup alone');
+      })(),
+      (async () => { // no paused match is thrown away
+        const p = await phone(); await store(p, (s) => { s.paused = Array.from({ length: 10 }, (_, i) => ({ id: 'old' + i, type: 'bobs27', config: { players: [{ id: 'a', name: 'Ada', hue: 20, shape: 'cookie' }] }, actions: [{ hits: 1 }], started: i, pausedAt: i })); }); await seed(p, 'bobs27', { players: people(1) }, [{ hits: 1 }]);
+        await tap(p, '.game-top .btn'); await p.locator('.dialog .btn').nth(1).tap(); await until('paused', async () => !(await saved(p)).active); assert.equal((await saved(p)).paused.length, 11); await p.context().close(); say('rules: 11 paused matches');
+      })(),
+    ]);
+  },
+  /** Everything of the match is visible on small screens */
+  async layout() {
+    const big = { uiScale: 'large' }, look = async (name, size, type, config, actions, settings = {}) => {
+      const p = await phone({ viewport: { width: size[0], height: size[1] } }); await seed(p, type, config, actions, settings); await p.waitForTimeout(500); await shot(p, `layout-${name}`);
+      const bad = await p.evaluate(() => {
+        const l = [], r = (e) => e.getBoundingClientRect(), out = (a, b) => a.left < b.left - 1 || a.right > b.right + 1 || a.top < b.top - 1 || a.bottom > b.bottom + 1, over = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+        const ink = (e) => { const g = document.createRange(); g.selectNodeContents(e); const b = g.getBoundingClientRect(), f = parseFloat(getComputedStyle(e).fontSize), m = (b.top + b.bottom) / 2; return { left: b.left, right: b.right, top: m - f * 0.37, bottom: m + f * 0.37 }; }; // digits are about 0.74 of the font size high
+        for (const c of document.querySelectorAll('.pcard')) { const n = ink(c.querySelector('.rem .bump')), t = c.innerText.replace(/\s+/g, ' ').slice(0, 40); if (out(n, r(c))) l.push('cut: ' + t); for (const e of c.querySelectorAll('.pname .avatar, .pname .title-m, .tm, .legs .pip, .hint b')) if (over(n, r(e))) l.push(`${e.className} on the score: ${t}`); if (n.bottom - n.top < 15) l.push('tiny: ' + t); }
+        const k = document.querySelector('.cricket'); if (k) { const b = r(k), rows = [...k.querySelectorAll('.crow')].map(r); const seen = rows.filter((x) => x.bottom <= b.bottom + 1 && x.top >= b.top - 1).length; if (seen < rows.length) l.push(`rows: ${seen} of ${rows.length}`); if (rows.at(-1).bottom > innerHeight) l.push('under the edge'); }
+        const i = r(document.querySelector('.input-panel')); if (i.bottom > innerHeight + 1) l.push('the keys leave the screen'); for (const b of document.querySelectorAll('.input-panel button')) if (r(b).height < 27) l.push('small key ' + b.textContent + ' ' + r(b).height);
+        return l;
+      });
+      assert.deepEqual(p.errors, []); await p.context().close(); return bad.length ? `${name}: ${[...new Set(bad)].join(' | ')}` : null;
+    };
+    const sizes = [[360, 640], [390, 664], [360, 740], [412, 915]], bad = [], all = (l) => l.map((f) => f());
+    const teams = X01({ players: people(4), teams: [[0, 2], [1, 3]] }), cr = (mode, n) => ({ players: people(n), mode, scoring: 'penalty', rounds: 0, legsToWin: 3 }), v = [{ score: 100, dbl: 0 }, { score: 60, dbl: 0 }];
+    for (const s of sizes) bad.push(...(await Promise.all(all([
+      ...[2, 4, 6, 8].map((n) => () => look(`x01-${n}-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(n) }), v)), () => look(`x01-8-darts-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), start: 170 }), v, { inputMode: 'darts' }),
+      () => look(`teams-large-${s[0]}x${s[1]}`, s, 'x01', teams, v, big), () => look(`teams-${s[0]}x${s[1]}`, s, 'x01', teams, v), () => look(`teams-2x4-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), teams: [[0, 2, 4, 6], [1, 3, 5, 7]] }), v), () => look(`teams-4x2-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8), teams: [[0, 4], [1, 5], [2, 6], [3, 7]], start: 170 }), v), () => look(`cricket-teams-${s[0]}x${s[1]}`, s, 'cricket', { ...cr('cricket', 4), teams: [[0, 2], [1, 3]] }, []), () => look(`x01-8-large-${s[0]}x${s[1]}`, s, 'x01', X01({ players: people(8) }), v, big),
+      ...['cricket', 'tactics'].flatMap((m) => [2, 4].map((n) => () => look(`${m}-${n}-${s[0]}x${s[1]}`, s, 'cricket', cr(m, n), []))),
+    ]))).filter(Boolean));
+    if (bad.length) { const e = new Error(); e.stack = '\n   ' + bad.map((x) => x.slice(0, 200)).join('\n   '); throw e; } say('layout: 2 to 8 players, teams, cricket and tactics on', sizes.map((s) => s.join('x')).join(', '));
+  },
+  /** The camera refuses, forgets or is slow; the light and the zoom go together */
+  async refuse() {
+    const open = async (how) => {
+      const p = await phone(); await p.addInitScript((how) => {
+        window.__sent = []; window.__asked = []; const md = navigator.mediaDevices, gum = md.getUserMedia; md.getSupportedConstraints = () => ({ zoom: true });
+        md.getUserMedia = async (o) => { window.__asked.push(JSON.parse(JSON.stringify(o.video))); if (how === 'asks' && o.video.zoom) throw new DOMException('no', 'NotAllowedError'); const m = await gum(o), t = window.__track = m.getVideoTracks()[0], caps = t.getCapabilities.bind(t); t.getCapabilities = () => ({ ...caps(), zoom: { min: 1, max: 8, step: 0.1 }, torch: true }); t.applyConstraints = async (c) => { window.__sent.push(c.advanced[0]); if (how === 'refuses' && c.advanced[0].zoom > 1) throw new DOMException('no', 'OverconstrainedError'); }; return m; };
+      }, how);
+      await p.goto(url + '#/play/x01'); await p.reload(); await tap(p, '.start-bar .btn'); await until('the game', async () => (await saved(p)).active);
+      const cam = camera({ pos: [470, -160, 760], w: 1280, h: 720, roll: 0.04 }); await p.evaluate((b) => window.__show(b), Buffer.from(render(cam, [], { ss: 1, noise: 4, seed: 2, shadow: [-0.3, -0.35, 0] }).data).toString('base64'));
+      await tap(p, '.btn:has-text("photo_camera")'); await p.waitForTimeout(300); if (await p.locator('.cam-where .list-item').count()) await tap(p, '.cam-where .list-item'); await tap(p, '.dialog .btn.filled, .scrim .btn.filled'); await p.locator('.cam-zoom input').waitFor(); return p;
+    };
+    const bar = (p) => p.locator('.cam-zoom input'), slide = (p, l) => bar(p).evaluate(async (e, l) => { for (const v of l) { e.value = v; e.dispatchEvent(new InputEvent('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 8)); } }, l), sent = (p) => p.evaluate(() => window.__sent);
+    await each([
+      (async () => { const p = await open('refuses'); await slide(p, [3]); await until('the app enlarges itself', async () => (await bar(p).getAttribute('max')) === '4', 4000); assert.equal(await bar(p).inputValue(), '3'); assert.deepEqual(p.errors, []); await p.context().close(); say('refuse: the app enlarges when the camera refuses'); })(),
+      (async () => {
+        const p = await open('takes'); assert.equal((await p.evaluate(() => window.__asked))[0].zoom, true, 'the right to zoom'); await slide(p, Array.from({ length: 40 }, (_, i) => 1 + (i + 1) / 20)); await p.waitForTimeout(400); let l = await sent(p); assert(l.length < 12, `${l.length} calls for 40 moves`); assert.equal(l.at(-1).zoom, 3);
+        await p.locator('.cam-top .btn:has-text("flashlight")').tap(); await p.waitForTimeout(300); assert.deepEqual((await sent(p)).at(-1), { zoom: 3, torch: true }); await slide(p, [2]); await p.waitForTimeout(300); assert.deepEqual((await sent(p)).at(-1), { zoom: 2, torch: true });
+        await p.locator('.btn:has-text("touch_app")').tap(); await bar(p).waitFor(); await slide(p, [2.5]); await p.waitForTimeout(300); assert.equal((await sent(p)).at(-1).zoom, 2.5); await p.locator('.cam-top .btn').first().tap(); await slide(p, [2]); await p.waitForTimeout(300);
+        await until('the board', async () => /play_arrow/.test(await text(p)), 25000); await p.locator('.btn:has-text("play_arrow")').first().tap().catch(() => {}); await until('it counts', async () => (await p.locator('.cam-status').count()), 8000);
+        const k = (await sent(p)).length; await p.evaluate(() => { const t = window.__track; t.stop(); t.dispatchEvent(new Event('ended')); }); await until('the zoom is back', async () => { const l = await sent(p); return l.length > k && l.at(-1).zoom === 2 && l.at(-1).torch; }, 8000); assert.deepEqual(p.errors, []); await p.context().close(); say(`refuse: ${l.length} calls for 40 moves, light and zoom together, also after the camera was lost`);
+      })(),
+      (async () => { const p = await open('asks'); const l = await p.evaluate(() => window.__asked); assert.equal(l.length, 2); assert(!l[1].zoom); await p.context().close(); say('refuse: without the right to zoom the camera still opens'); })(),
+    ]);
+  },
+  /** Two tabs, and a backup of somebody else */
+  async tabs() {
+    const a = await phone(); await store(a, (s) => { s.matches = [1, 2, 3].map((i) => ({ id: 'm' + i, type: 'bobs27', date: i, ended: i, config: { players: [] }, actions: [], players: [{ id: 'a', name: 'Ada', hue: 1, shape: 'cookie' }], stats: [{ score: 1 }], winner: 'a' })); });
+    const b = await a.context().newPage(); await b.goto(url + '#/settings'); await b.waitForSelector('#app .shell'); await a.goto(url + '#/result/m2'); await a.waitForTimeout(300);
+    await a.evaluate(() => { const k = 'ninedarter:v1', s = JSON.parse(localStorage.getItem(k)); s.matches = s.matches.filter((m) => m.id !== 'm2'); localStorage.setItem(k, JSON.stringify(s)); }); await b.waitForTimeout(400); await b.locator('.seg:has-text("Koyu")').first().tap(); await b.waitForTimeout(200);
+    const s = await saved(b); assert.equal(s.settings.theme, 'dark'); assert.deepEqual(s.matches.map((m) => m.id), ['m1', 'm3']); await a.context().close(); say('tabs: what one tab deleted stays deleted');
+    const p = await phone(); await store(p, (s) => { s.players = [{ id: 'own', name: 'Benim', hue: 1, shape: 'cookie' }]; }); await p.goto(url + '#/settings'); await p.waitForTimeout(300);
+    const load = async (o, ok) => { const [c] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Yükle', exact: true }).last().tap()]); await c.setFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(o)) }); await p.waitForTimeout(500); if (ok !== undefined) await p.locator('.dialog .actions .btn').nth(ok ? 1 : 0).tap(); await p.waitForTimeout(300); };
+    await load({ players: [null], matches: [null, 5] }); assert.equal(await p.locator('.dialog').count(), 0); assert.equal((await saved(p)).players[0].name, 'Benim');
+    const file = { players: [{ id: 'x', name: 'Ece', hue: 1, shape: 'cookie' }], matches: [], account: { uid: 'other', username: 'other' }, friends: [{ id: 'f', name: 'F' }] }; await load(file, false); assert.equal((await saved(p)).players[0].name, 'Benim'); await load(file, true); const n = await saved(p); assert.equal(n.players[0].name, 'Ece'); assert.equal(n.account, null); assert.deepEqual(n.friends, []); assert.deepEqual(p.errors, []); await p.context().close(); say('tabs: a backup asks first and brings no account');
+  },
+  /** Signing out with a stand-in for the server: nothing that was not uploaded disappears silently */
+  async account() {
+    const U = '11111111-2222-3333-4444-555555555555', open = async (code) => {
+      const p = await phone(); await store(p, (s) => {
+        const U = '11111111-2222-3333-4444-555555555555', me = { id: U, name: 'Ada', hue: 1, shape: 'cookie', kind: 'me' };
+        s.account = { uid: U, username: 'ada', displayName: 'Ada' }; s.profile.localId = U; s.profile.linked = true; s.players = [{ id: 'k', name: 'Kaya', hue: 1, shape: 'cookie' }]; s.paused = [{ id: 'pp', type: 'bobs27', config: { players: [me] }, actions: [{ hits: 1 }], started: 1, pausedAt: 1 }];
+        s.matches = [{ id: 'm1', type: 'cricket', date: 5, ended: 6, config: { players: [me], mode: 'cricket', scoring: 'none' }, actions: [], players: [me], stats: [{ marks: 10, turnMarks: 1, rounds: 1, darts: 3 }], winner: U }];
+      });
+      await p.addInitScript(([U, code]) => {
+        window.__up = []; window.__stats = null; let on = () => {}; const user = { id: U, email: 'a@example.test', user_metadata: { username: 'ada' } }, session = { user, access_token: 'x' };
+        const chain = (table) => { let op = 'select', v; const q = new Proxy({}, { get: (_, k) => { if (k === 'then') { const bad = table === 'matches' && op === 'upsert' && window.__code; if (table === 'matches' && op === 'upsert') window.__up.push(v); if (table === 'profiles' && op === 'update' && v.stats) window.__stats = v.stats; const r = bad ? { data: null, error: { message: 'refused', code: bad } } : { data: op === 'select' && table !== 'profiles' ? [] : table === 'profiles' ? { id: U, username: 'ada', display_name: 'Ada' } : null, error: null }; return (ok) => ok(r); } return (...a) => { if (['upsert', 'update', 'delete', 'insert'].includes(k)) { op = k; v = a[0]; } return q; }; } }); return q; };
+        window.__code = code; window.__end = () => on('SIGNED_OUT', null);
+        window.supabase = { createClient: () => ({ from: chain, rpc: async () => ({ data: [], error: null }), removeChannel: async () => {}, channel: () => { const c = { on: () => c, subscribe: () => c, unsubscribe: () => {}, send: () => {}, track: () => {} }; return c; }, realtime: { setAuth() {} }, storage: { from: () => ({}) }, auth: { onAuthStateChange: (f) => { on = f; setTimeout(() => f('INITIAL_SESSION', session), 20); return { data: { subscription: {} } }; }, getSession: async () => ({ data: { session }, error: null }), signOut: async () => { if (window.__stuck) return { error: { message: 'Failed to fetch' } }; on('SIGNED_OUT', null); return { error: null }; } } }) };
+      }, [U, code]);
+      await p.reload(); await p.waitForSelector('#app .shell'); await p.goto(url + '#/profile/account'); await until('signed in', async () => (await p.evaluate(() => window.__up.length))); await p.waitForTimeout(500); return p;
+    };
+    const out = async (p) => { await p.locator('.seg:has-text("Arkadaşlar")').first().tap(); await p.waitForTimeout(200); await p.locator('.btn.danger', { hasText: 'Çıkış' }).first().tap(); }, answer = (p, i) => p.locator('.dialog .actions .btn').nth(i).tap();
+    await each([
+      (async () => {
+        const p = await open('PGRST301'); assert(!(await saved(p)).matches[0].synced, 'refused for now: not "uploaded"');
+        await out(p); await until('the question', () => p.locator('.dialog').count()); assert.match(await p.locator('.dialog').innerText(), /duraklat/i, 'says what is deleted'); await answer(p, 1); await until('the warning', async () => /yüklenemedi/i.test(await p.locator('.dialog').innerText()), 5000); await shot(p, 'signout-warning'); await answer(p, 0); await p.waitForTimeout(400);
+        let s = await saved(p); assert.equal(s.matches.length, 1); assert(s.account); await p.evaluate(() => window.__end()); await p.waitForTimeout(300); s = await saved(p); assert.equal(s.account, null); assert.deepEqual([s.matches.length, s.paused.length, s.players.length], [1, 1, 1], 'a session that ran out takes nothing with it'); assert.deepEqual(p.errors, []); await p.context().close(); say('account: warns before a match is lost');
+      })(),
+      (async () => { // signing out did not work: still signed in, and a session that runs out later deletes nothing
+        const p = await open('PGRST301'); await p.evaluate(() => { window.__stuck = true; }); await out(p); await until('the question', () => p.locator('.dialog').count()); await answer(p, 1); await until('the warning', async () => /yüklenemedi/i.test(await p.locator('.dialog').innerText()), 5000); await answer(p, 1); await p.waitForTimeout(500);
+        assert(!/Çıkış yapıldı/i.test(await text(p)), 'does not claim to be signed out'); assert((await saved(p)).account); await p.evaluate(() => window.__end()); await p.waitForTimeout(300); const s = await saved(p); assert.deepEqual([s.matches.length, s.paused.length, s.players.length], [1, 1, 1], 'after a failed sign-out'); await p.context().close(); say('account: a sign-out that failed deletes nothing');
+      })(),
+      (async () => { const p = await open('23514'); let s = await saved(p); assert(s.matches[0].synced); await out(p); await until('the question', () => p.locator('.dialog').count()); await answer(p, 1); await until('the warning', async () => /yüklenemedi/i.test(await p.locator('.dialog').innerText()), 5000); await answer(p, 1); await until('signed out', async () => !(await saved(p)).account); s = await saved(p); assert.deepEqual([s.matches.length, s.paused.length, s.players.length], [0, 0, 0]); await p.context().close(); say('account: a match refused for good is named too'); })(),
+      (async () => { const p = await open(''); await until('uploaded', async () => (await saved(p)).matches[0].synced); assert.equal((await until('the summary', () => p.evaluate(() => window.__stats))).mpr, 1); await out(p); await until('the question', () => p.locator('.dialog').count()); await answer(p, 1); await until('signed out', async () => !(await saved(p)).account, 5000); assert.equal((await saved(p)).matches.length, 0); await p.context().close(); say('account: uploaded matches need no warning; marks per round without the tapped ones'); })(),
+    ]);
+  },
 };
 let bad = 0;
-await Promise.all(Object.entries(PARTS).map(async ([k, f]) => { if (only && only !== k) return; await f().catch(async (e) => { bad++; console.log(`✗ ${k}: ${String(e.stack).slice(0, 700)}`); for (const c of browser.contexts()) for (const p of c.pages()) console.log('   ', p.url(), p.errors, (await text(p).catch(() => '')).slice(0, 400)); }); }));
+await Promise.all(Object.entries(PARTS).map(async ([k, f]) => { if (only && only !== k) return; await f().catch(async (e) => { bad++; console.log(`✗ ${k}: ${String(e.stack).slice(0, 6000)}`); for (const c of browser.contexts()) for (const p of c.pages()) console.log('   ', p.url(), p.errors, (await text(p).catch(() => '')).slice(0, 400)); }); }));
 await browser.close(); srv.close(); process.exit(bad ? 1 : 0);

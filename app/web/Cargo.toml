@@ -1,6 +1,6 @@
 [package]
 name = "ninedarter"
-version = "0.24.3"
+version = "0.24.4"
 edition = "2021"
 publish = false
 description = "ninedarter: the screens (Yew) and everything that talks to the browser"

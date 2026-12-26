@@ -56,9 +56,8 @@ export const bobs = {
       for (let k = 1; k <= n; k++) { const c = (p + k) % n; if (active(c)) { next = c; break; } }
       if (next < 0) {
         s.finished = true;
-        let best = 0;
-        for (let i = 1; i < n; i++) if ((s.out[i] ? -1e9 + s.round[i] : s.score[i]) > (s.out[best] ? -1e9 + s.round[best] : s.score[best])) best = i;
-        s.winner = best; s.event = { type: 'match', side: best, p: best };
+        const worth = s.score.map((v, i) => (s.out[i] ? -1e9 + s.round[i] : v)), top = Math.max(...worth), tie = worth.filter((w) => w === top).length > 1;
+        s.winner = tie ? null : worth.indexOf(top); if (tie) s.tie = true; s.event = { type: 'match', side: s.winner }; // level = draw
       } else s.current = next;
     }
     return s;

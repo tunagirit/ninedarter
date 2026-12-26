@@ -1,5 +1,5 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for flags.
-const VERSION = 'nd-v0.24.3';
+const VERSION = 'nd-v0.24.4';
 const FLAGS = 'nd-flags';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css', './css/old.js', './fonts/fonts.css', './fonts/icons.woff2', './fonts/roboto-flex-latin.woff2', './fonts/roboto-flex-latin-ext.woff2', './icons/icon.svg', './icons/renstek-mark.svg',

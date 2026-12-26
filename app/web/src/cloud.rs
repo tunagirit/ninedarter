@@ -215,15 +215,25 @@ pub fn init() {
         }
     });
 }
-/// Signed out: back to a clean guest, no account identity, no saved players on this device
+thread_local!(static LEAVING: Cell<bool> = const { Cell::new(false) }); // the player asked for it
+/// My matches that the server does not have: waiting for the next try, or refused for good
+pub fn only_here() -> usize {
+    let (st, me) = (state::get(), uid().unwrap_or_default());
+    st["matches"].a().iter().filter(|m| m["remote"].no() && (m["synced"].no() || m["local"].yes()) && m["players"].a().iter().any(|p| p["id"].s() == me)).count()
+}
+/// Signed out: back to a clean guest, no account identity, no saved players on this device.
+/// A session that ran out by itself takes nothing with it that exists only here.
 fn forget() {
+    let asked = LEAVING.take();
     state::update(|s| {
         let uid = s["account"]["uid"].clone();
-        s.set("account", ()).set("friends", J::arr()).set("friendReqs", J::arr()).set("players", J::arr()).set("lastSetup", J::obj()).set("inbox", jo! { "convs": J::arr(), "unread": 0 });
+        s.set("account", ()).set("friends", J::arr()).set("friendReqs", J::arr()).set("inbox", jo! { "convs": J::arr(), "unread": 0 });
         // the next person on this device must not see this account's games (they stay in the cloud)
         if uid.yes() {
-            s.at("matches").list().retain(|m| m["remote"].no() && !m["players"].a().iter().any(|p| p["id"] == uid));
-            s.set("paused", J::arr()).set("active", ());
+            s.at("matches").list().retain(|m| m["remote"].no() && (!m["players"].a().iter().any(|p| p["id"] == uid) || (!asked && (m["synced"].no() || m["local"].yes()))));
+        }
+        if asked {
+            s.set("players", J::arr()).set("lastSetup", J::obj()).set("paused", J::arr()).set("active", ());
         }
         s.set("profile", jo! { "localId": format!("g{}", env::uid()), "name": "", "photo": (), "hue": 50, "shape": "cookie", "linked": false });
     });
@@ -334,9 +344,12 @@ pub async fn sign_in(email: &str, password: &str) -> Res<()> {
     auth().await?.c("signInWithPassword", &[js::from_j(&jo! { "email": email, "password": password })]).raw().await.map(drop)
 }
 pub async fn sign_out() -> Res<()> {
-    let _ = sync_matches().await; // upload what is left before the device forgets this account's games
-    let _ = auth().await?.c("signOut", &[]).raw().await;
-    Ok(())
+    let client = auth().await?;
+    LEAVING.set(true);
+    let r = client.c("signOut", &[]).raw().await; // SIGNED_OUT arrives before this ends
+    LEAVING.set(false);
+    // without a connection the session may still be there: then nobody is signed out
+    if state::get()["account"].yes() { r.map(drop) } else { Ok(()) }
 }
 pub async fn send_reset(email: &str) -> Res<()> {
     auth().await?.c("resetPasswordForEmail", &[email.into(), js::from_j(&jo! { "redirectTo": site() })]).raw().await.map(drop)
@@ -457,7 +470,13 @@ pub async fn delete_account(current: &str) -> Res<()> {
     }
     let _ = crate::cam::samples::delete_samples().await; // camera pictures I shared
     rpc("delete_my_account", J::Null).await?;
-    let _ = auth().await?.c("signOut", &[]).raw().await;
+    LEAVING.set(true);
+    if let Ok(client) = auth().await {
+        let _ = client.c("signOut", &[]).raw().await;
+    }
+    if LEAVING.get() {
+        forget(); // the account is gone, whatever the answer was
+    }
     Ok(())
 }
 
@@ -473,7 +492,12 @@ fn to_row(m: &J, me: &str, friends: &J) -> J {
     }
     let mut data = m.clone();
     data.del("synced");
+    data.del("local");
     jo! { "id": &m["id"], "owner": me, "participants": who.into_iter().map(J::from).collect::<J>(), "type": &m["type"], "data": data, "played_at": js::iso(m["date"].n()) }
+}
+/// The row itself is refused (too large, not allowed): trying again would not help. Anything else (session, server) may pass later.
+fn refused(e: &Fail) -> bool {
+    ["22", "23", "42501", "54"].iter().any(|c| e.code.starts_with(c)) || e.message.to_lowercase().contains("too large")
 }
 fn offline_error(e: &Fail) -> bool {
     let m = e.message.to_lowercase();
@@ -485,30 +509,41 @@ pub async fn sync_matches() -> Res<()> {
     // up: one row at a time when the lot is refused, so one rejected match never blocks the rest
     let st = state::get();
     let mine: Vec<J> = st["matches"].a().iter().filter(|m| m["synced"].no() && m["remote"].no() && m["players"].a().iter().any(|p| p["id"].s() == me)).cloned().collect();
+    let mut later = None; // the first fault that may pass
     if !mine.is_empty() {
-        let mut done: Vec<J> = vec![];
-        let mut net = None;
+        if session_user().await?.as_deref() != Some(&*me) {
+            return Err("not-signed-in".into());
+        }
+        let (mut done, mut bad): (Vec<J>, Vec<J>) = Default::default();
         if upsert(mine.iter().map(|m| to_row(m, &me, &st["friends"])).collect()).await.is_ok() {
             done = mine.iter().map(|m| m["id"].clone()).collect();
         } else {
             for m in &mine {
                 match upsert(to_row(m, &me, &st["friends"])).await {
-                    Err(e) if offline_error(&e) => {
-                        net = Some(e);
-                        break;
+                    Ok(_) => done.push(m["id"].clone()),
+                    Err(e) if refused(&e) => bad.push(m["id"].clone()), // it stays on this device only
+                    Err(e) => {
+                        let stop = offline_error(&e);
+                        later = later.or(Some(e));
+                        if stop {
+                            break;
+                        }
                     }
-                    _ => done.push(m["id"].clone()), // or rejected for good (e.g. too large): it stays on this device only
                 }
             }
         }
-        if !done.is_empty() {
+        if done.len() + bad.len() > 0 {
             state::update(|s| {
-                for m in s.at("matches").list().iter_mut().filter(|m| done.contains(&m["id"])) {
-                    m.set("synced", true);
+                for m in s.at("matches").list().iter_mut() {
+                    if done.contains(&m["id"]) {
+                        m.set("synced", true).del("local");
+                    } else if bad.contains(&m["id"]) {
+                        m.set("synced", true).set("local", true);
+                    }
                 }
             });
         }
-        if let Some(e) = net {
+        if let Some(e) = later.take_if(|e| offline_error(e)) {
             return Err(e);
         }
     }
@@ -531,7 +566,8 @@ pub async fn sync_matches() -> Res<()> {
             l.sort_by(|a, b| b["date"].n().total_cmp(&a["date"].n()));
         });
     }
-    push_stats().await
+    push_stats().await?;
+    later.map_or(Ok(()), Err)
 }
 /// Drop broken matches of others that an old version saved on this device.
 fn purge_bad() {
@@ -548,7 +584,7 @@ async fn push_stats() -> Res<()> {
     let (mut marks, mut rounds, mut games) = (0.0, 0.0, 0);
     for (_, s) in numbers::player_matches(&st["matches"], &me, &["cricket"]) {
         games += 1;
-        marks += s["marks"].n();
+        marks += s["turnMarks"].or(&s["marks"]).n(); // tapped marks have no rounds
         rounds += s["rounds"].n();
     }
     let total = st["matches"].a().iter().filter(|m| m["players"].a().iter().any(|p| p["id"].s() == me)).count();

@@ -172,7 +172,7 @@ impl X01 {
             let darts = Dart::list(&a["darts"]);
             let e = evaluate(before, &darts, self.rules, self.opened[side]);
             self.opened[side] = e.opened;
-            Visit { p, s: side, before, score: e.score, raw: None, bust: e.bust, checkout: e.checkout, used: e.used, dbl: e.dbl, darts: Some(darts) }
+            Visit { p, s: side, before, score: e.score, raw: None, bust: e.bust, checkout: e.checkout, used: if e.bust { 3 } else { e.used }, dbl: e.dbl, darts: Some(darts) }
         } else {
             let sc = a["score"].i();
             let after = before - sc;
@@ -306,7 +306,7 @@ pub fn stats(s: &X01, config: &J) -> J {
             let my = s.sides.iter().position(|sd| sd.contains(&p));
             let (mut points, mut darts, mut f9p, mut f9d) = (0, 0, 0, 0);
             let (mut t180, mut t140, mut t100, mut t60) = (0, 0, 0, 0);
-            let (mut high, mut hi_co, mut co, mut dbl, mut busts, mut visits) = (0, 0, 0, 0, 0, 0);
+            let (mut high, mut hi_co, mut co, mut co_dbl, mut dbl, mut busts, mut visits) = (0, 0, 0, 0, 0, 0, 0);
             let mut best: Option<i64> = None;
             for leg in &legs {
                 let (mut k, mut leg_darts) = (0, 0);
@@ -337,18 +337,20 @@ pub fn stats(s: &X01, config: &J) -> J {
                     dbl += v.dbl;
                     if v.checkout {
                         co += 1;
+                        co_dbl += (v.dbl > 0) as i64; // a finish without darts at a double says nothing about them
                         hi_co = hi_co.max(v.score);
                     }
                 }
-                if Some(leg.winner) == my && visits > 0 && best.is_none_or(|b| leg_darts < b) {
+                // a leg decided at the bull was not finished: no record
+                if Some(leg.winner) == my && leg.bulloff.is_none() && visits > 0 && best.is_none_or(|b| leg_darts < b) {
                     best = Some(leg_darts);
                 }
             }
             let per = |a: i64, b: i64, x: f64| if b != 0 { (a as f64 / b as f64) * x } else { 0.0 };
             jo! {
                 "points": points, "darts": darts, "f9points": f9p, "f9darts": f9d, "t180": t180, "t140": t140, "t100": t100, "t60": t60, "high": high, "hiCo": hi_co,
-                "checkouts": co, "dblDarts": dbl, "bestLeg": best, "legsWon": my.map(|m| s.total_legs_won[m]), "busts": busts, "visits": visits,
-                "avg": per(points, darts, 3.0), "f9avg": per(f9p, f9d, 3.0), "coPct": per(co, dbl, 100.0)
+                "checkouts": co, "coDbl": co_dbl, "dblDarts": dbl, "bestLeg": best, "legsWon": my.map(|m| s.total_legs_won[m]), "busts": busts, "visits": visits,
+                "avg": per(points, darts, 3.0), "f9avg": per(f9p, f9d, 3.0), "coPct": per(co_dbl, dbl, 100.0)
             }
         })
         .collect()

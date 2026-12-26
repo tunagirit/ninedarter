@@ -48,6 +48,20 @@ pub fn old_scoring(last: &J) -> Option<J> {
         _ => Some(last["scoring"].clone()),
     }
 }
+/// The last setup of a game. Akyaka is played on the Cricket page but keeps its own: it has no scoring.
+pub fn last_setup(st: &J, kind: &str, akyaka: bool) -> J {
+    let l = &st["lastSetup"];
+    if akyaka && l["akyaka"].yes() {
+        return l["akyaka"].clone();
+    }
+    let mut last = l[kind].clone();
+    if !akyaka && last["mode"].s() == "akyaka" {
+        // saved by an older version over the one of Cricket
+        last.del("mode");
+        last.del("scoring");
+    }
+    last
+}
 fn bot_strength(lv: i64, cricket: bool) -> String {
     if cricket { format!("~{} MPR", fixed(CRICKET_MPR[(lv - 1).clamp(0, 10) as usize], 1)) } else { format!("~{} {}", level(lv).avg, t("stats.avgShort")) }
 }
@@ -148,6 +162,8 @@ async fn add_players(roster: Vec<J>, room: usize, kind: String) -> Vec<J> {
 #[derive(Clone)]
 struct Opts {
     start: i64,
+    /// the own start score as it is typed
+    typed: String,
     custom: bool,
     in_: String,
     out: String,
@@ -178,15 +194,17 @@ impl Opts {
         let only = |k: &str, v: i64| if kind == k { last["rounds"].or_no(v).i() } else { v };
         let start = last["start"].or_no(501).i();
         let limit = kind == "x01" && last["rounds"].n() > 0.0;
+        let odd = |n: i64| if kind == "x01" && text("fmt", "best") == "best" { n | 1 } else { n };
         Opts {
             start,
+            typed: start.to_string(),
             custom: ![301, 501, 701, 1001].contains(&start),
             in_: text("in", "straight"),
             out: text("out", "double"),
             fmt: text("fmt", "best"),
             sets: last["sets"].yes(),
-            legs: last["legsN"].or_no(3).i(),
-            sets_n: last["setsN"].or_no(3).i(),
+            legs: odd(last["legsN"].or_no(3).i()),
+            sets_n: odd(last["setsN"].or_no(3).i()),
             limit,
             rounds: if limit { last["rounds"].i() } else { 20 },
             mode: if akyaka { "akyaka".into() } else { text("mode", "cricket") },
@@ -354,7 +372,7 @@ fn setup_view(kind: &str, akyaka: bool, picker: Option<Picker>) -> Html {
     view(format!("setup-{kind}{akyaka}{}", picker.is_some()), move |c| {
         c.store();
         let st = state::get();
-        let last = st["lastSetup"][&*kind].clone();
+        let last = last_setup(&st, &kind, akyaka);
         let max = max_players(&kind);
         let fits = |p: &J| p["bot"].no() || big(&kind);
         let mut roster: Vec<J> = picker.as_ref().map(|p| p.carry.get()).unwrap_or_default().into_iter().filter(fits).collect();
@@ -521,16 +539,29 @@ fn options(kind: &str, q: &Opts, o: Sig<Opts>, had_scoring: bool) -> Html {
             let starts = [301, 501, 701, 1001].map(|v| opt_plain(v, v.to_string())).into_iter().chain([opt_plain(0, t("setup.custom"))]).collect();
             let set_start = move |v| o.upd(|o| {
                 o.custom = v == 0;
-                if v > 0 { o.start = v }
+                if v > 0 { o.start = v } else { o.typed = o.start.to_string() }
             });
-            let typed_start = typed(move |s| o.upd(|o| o.start = s.trim().parse::<f64>().ok().filter(|v| *v != 0.0).map_or(501, |v| v.clamp(2.0, 9999.0) as i64)));
+            // the limits count when the match starts; the field keeps what is typed until it is left
+            let typed_start = typed(move |s| o.upd(|o| {
+                o.start = s.trim().parse::<f64>().ok().filter(|v| *v != 0.0).map_or(501, |v| v.clamp(2.0, 9999.0) as i64);
+                o.typed = s;
+            }));
+            let left = move |_: FocusEvent| o.upd(|o| o.typed = o.start.to_string());
+            // "best of" an even number could end level: 3, 5, 7, ...
+            let best = q.fmt == "best";
+            let set_fmt = move |v: String| o.upd(|o| {
+                if v == "best" {
+                    (o.legs, o.sets_n) = (o.legs | 1, o.sets_n | 1);
+                }
+                o.fmt = v;
+            });
             let first = t("setup.firstTo");
             let win_legs = legs(q.to_win(q.legs), "setup.leg", "setup.legs");
             let sum = if q.sets { format!("{first} {} · {} {win_legs}", legs(q.to_win(q.sets_n), "setup.set", "setup.sets"), t("setup.eachSet")) } else { format!("{first} {win_legs}") };
             html! { <>
                 <div class="field"><span class="label-l">{t("setup.startScore")}</span>
                     {seg("", &if q.custom { 0 } else { q.start }, starts, set_start)}
-                    if q.custom { <input class="textfield" type="number" min="2" max="9999" value={q.start.to_string()} oninput={typed_start} /> }
+                    if q.custom { <input class="textfield" type="number" min="2" max="9999" value={q.typed.clone()} oninput={typed_start} onblur={left} /> }
                 </div>
                 <div class="grid resp">
                     {field("setup.in", seg("s", &q.in_, named("rule", &["straight", "double", "master"], true), move |v| o.upd(|o| o.in_ = v)))}
@@ -538,13 +569,13 @@ fn options(kind: &str, q: &Opts, o: Sig<Opts>, had_scoring: bool) -> Html {
                 </div>
                 {field("setup.format", html! {
                     <div class="grid cols-2">
-                        {seg("s", &q.fmt, vec![opt("first".to_string(), t("setup.firstTo")), opt("best".to_string(), t("setup.bestOf"))], move |v| o.upd(|o| o.fmt = v))}
+                        {seg("s", &q.fmt, vec![opt("first".to_string(), t("setup.firstTo")), opt("best".to_string(), t("setup.bestOf"))], set_fmt)}
                         {seg("s", &q.sets, vec![opt(false, "Leg"), opt(true, "Set")], move |v| o.upd(|o| o.sets = v))}
                     </div>
                 })}
                 <div class="row wrap" style="justify-content:space-around">
-                    if q.sets { <div class="stack s" style="align-items:center"><span class="label-l muted">{t("setup.sets")}</span>{stepper(q.sets_n, 25, t("setup.sets"), move |v| o.upd(|o| o.sets_n = v))}</div> }
-                    <div class="stack s" style="align-items:center"><span class="label-l muted">{t(if q.sets { "setup.legsPerSet" } else { "setup.legs" })}</span>{stepper(q.legs, 25, t("setup.legs"), move |v| o.upd(|o| o.legs = v))}</div>
+                    if q.sets { <div class="stack s" style="align-items:center"><span class="label-l muted">{t("setup.sets")}</span>{stepper_by(if best { 2 } else { 1 }, q.sets_n, 25, t("setup.sets"), move |v| o.upd(|o| o.sets_n = v))}</div> }
+                    <div class="stack s" style="align-items:center"><span class="label-l muted">{t(if q.sets { "setup.legsPerSet" } else { "setup.legs" })}</span>{stepper_by(if best { 2 } else { 1 }, q.legs, 25, t("setup.legs"), move |v| o.upd(|o| o.legs = v))}</div>
                 </div>
                 <div class="body-m muted" style="text-align:center">{sum}</div>
                 {setting("timer", "setup.roundLimit", "setup.roundLimitSub", q.limit, move |v| o.upd(|o| o.limit = v))}

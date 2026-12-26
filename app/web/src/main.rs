@@ -281,8 +281,16 @@ fn main() {
         // false: the storage is full
         js::storage().is_none_or(|q| q.set_item(state::KEY, s).is_ok())
     });
+    // the same app in another tab: what it saves is taken over at once, or when this one is looked at again
+    let other = move || {
+        if let Some(raw) = js::storage().and_then(|s| s.get_item(state::KEY).ok().flatten()) {
+            state::adopt(&raw, tr);
+        }
+    };
     install_prompt();
     let d = js::document();
+    listen_always(&js::window(), "storage", move |e| if js::get(&e, "key").as_string().as_deref() == Some(state::KEY) { other() });
+    listen_always(&d, "visibilitychange", move |_| if !js::hidden() { other() });
     listen_always(&d, "visibilitychange", |_| take_wake_lock());
     // some browsers only grant it after a tap
     listen_always(&d, "pointerdown", |_| take_wake_lock());

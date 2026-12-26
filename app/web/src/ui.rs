@@ -487,12 +487,15 @@ pub fn top_bar(title: impl Into<Html>, back: &'static str, more: Html) -> Html {
     }
 }
 pub fn stepper(value: i64, max: i64, label: &'static str, on: impl Fn(i64) + 'static) -> Html {
+    stepper_by(1, value, max, label, on)
+}
+pub fn stepper_by(by: i64, value: i64, max: i64, label: &'static str, on: impl Fn(i64) + 'static) -> Html {
     let on = Rc::new(on);
     html! {
         <div class="row" style="gap:8px" role="group" aria-label={label}>
-            {icon_btn_if(value > 1, "tonal", "remove", "-", with!(on; move || on((value - 1).max(1))))}
+            {icon_btn_if(value > 1, "tonal", "remove", "-", with!(on; move || on((value - by).max(1))))}
             <div class="headline-m num" style="min-width:48px;text-align:center">{value}</div>
-            {icon_btn_if(value < max, "tonal", "add", "+", move || on((value + 1).min(max)))}
+            {icon_btn_if(value < max, "tonal", "add", "+", move || on((value + by).min(max)))}
         </div>
     }
 }

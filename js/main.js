@@ -19,7 +19,7 @@ import { app, desk, inApp, findUpdate } from './native.js';
 import { initRemote } from './cam/remote.js';
 import { FriendPage, Messages, Chat, Notifications } from './screens/social.js';
 
-export const VERSION = '0.24.3';
+export const VERSION = '0.24.4';
 
 // PWA install prompt (Chrome/Edge/Android); Settings shows an install button when available
 window.__installPrompt = null;

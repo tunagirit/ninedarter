@@ -65,6 +65,8 @@ thread_local! {
     static STATE: RefCell<J> = const { RefCell::new(J::Null) };
     /// Writes the text; false when the storage is full
     static WRITE: Cell<fn(&str) -> bool> = const { Cell::new(|_| true) };
+    /// The last text reached the storage
+    static KEPT: Cell<bool> = const { Cell::new(true) };
     static CHANGED: RefCell<Vec<(u32, std::rc::Rc<dyn Fn()>)>> = const { RefCell::new(vec![]) };
     static NEXT: Cell<u32> = const { Cell::new(0) };
 }
@@ -72,7 +74,7 @@ pub fn init(raw: Option<&str>, tr: bool, write: fn(&str) -> bool) {
     let s = load(raw, tr);
     WRITE.set(write);
     i18n::set_lang(s["settings"]["lang"].s());
-    write(&s.to_string());
+    KEPT.set(write(&s.to_string()));
     STATE.set(s);
 }
 /// The state now; cheap to call
@@ -93,8 +95,22 @@ pub fn replace(s: J) {
     i18n::set_lang(s["settings"]["lang"].s());
     STATE.set(s);
     save();
+    tell();
+}
+fn tell() {
     let l: Vec<_> = CHANGED.with_borrow(|l| l.iter().map(|x| x.1.clone()).collect());
     l.iter().for_each(|f| f());
+}
+/// Another tab saved this text: take it over, or the next change here would write the old data over it.
+pub fn adopt(raw: &str, tr: bool) {
+    let now = get();
+    if !KEPT.get() || J::parse(raw).filter(J::is_obj).is_none() || now.to_string() == raw {
+        return;
+    }
+    let s = load(Some(raw), tr).with("cloud", now["cloud"].clone());
+    i18n::set_lang(s["settings"]["lang"].s());
+    STATE.set(s);
+    tell();
 }
 /// Call f after every change. The number is for unsubscribe.
 pub fn subscribe(f: impl Fn() + 'static) -> u32 {
@@ -107,7 +123,10 @@ pub fn unsubscribe(id: u32) {
     CHANGED.with_borrow_mut(|l| l.retain(|x| x.0 != id));
 }
 fn save() {
-    let write = WRITE.get();
+    let write = |s: &str| {
+        KEPT.set(WRITE.get()(s));
+        KEPT.get()
+    };
     if write(&get().to_string()) {
         return;
     }
@@ -167,12 +186,38 @@ pub fn add_player(name: &str) -> J {
 }
 
 // ---------- backup ----------
-/// A backup file -> the state after loading it, or None when it is not one
+/// A backup file -> the state after loading it, or None when it is not one.
+/// Who is signed in, their friends and messages stay as they are: they belong to the session, not to the file.
 pub fn import(json: &str, tr: bool) -> Option<J> {
-    let d = J::parse(json).filter(|d| d["players"].is_arr() && d["matches"].is_arr())?;
-    let def = defaults(tr);
-    let mut s = get();
+    let mut d = J::parse(json).filter(|d| d["players"].is_arr() && d["matches"].is_arr())?;
+    let some = d["players"].len() + d["matches"].len() > 0;
+    let known = |p: &J| p["id"].is_str() && p["name"].is_str();
+    let running = |m: &J| m["id"].is_str() && m["type"].is_str() && m["config"]["players"].is_arr() && m["actions"].is_arr();
+    d.at("players").list().retain(known);
+    d.at("matches").list().retain(|m| m["id"].is_str() && m["type"].is_str() && m["players"].is_arr() && m["stats"].is_arr());
+    if some && d["players"].is_empty() && d["matches"].is_empty() {
+        return None;
+    }
+    if d["paused"].is_arr() {
+        d.at("paused").list().retain(running);
+    } else {
+        d.del("paused");
+    }
+    if !running(&d["active"]) {
+        d.del("active");
+    }
+    let (now, def) = (get(), defaults(tr));
+    for k in ["account", "friends", "friendReqs", "inbox", "cloud"] {
+        d.del(k);
+    }
+    if !d["profile"].is_obj() || (now["account"].yes() && d["profile"]["linked"].yes()) {
+        d.del("profile");
+    }
+    let mut s = now.clone();
     s.merge(&def);
+    for k in ["account", "friends", "friendReqs", "inbox", "cloud", "profile"] {
+        s.set(k, &now[k]);
+    }
     s.merge(&d);
     let mut settings = def["settings"].clone();
     settings.merge(&d["settings"]);

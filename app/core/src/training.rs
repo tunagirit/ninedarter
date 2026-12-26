@@ -78,7 +78,7 @@ pub mod bobs {
     pub fn compute(config: &J, actions: &[J]) -> J {
         let (n, targets) = (players(config), board());
         let (mut score, mut round, mut out, mut hits) = (vec![27i64; n], vec![0usize; n], vec![false; n], vec![0; n]);
-        let (mut cur, mut visits, mut winner) = (0, J::arr(), None);
+        let (mut cur, mut visits, mut end) = (0, J::arr(), None);
         for a in actions {
             let p = cur;
             let Some(tgt) = targets.get(round[p]).copied() else { break };
@@ -96,16 +96,15 @@ pub mod bobs {
             match (1..=n).map(|k| (p + k) % n).find(|c| !out[*c] && round[*c] < targets.len()) {
                 Some(next) => cur = next,
                 None => {
-                    let worth = |i: usize| if out[i] { -1_000_000_000 + round[i] as i64 } else { score[i] };
-                    winner = Some((1..n).fold(0, |b, i| if worth(i) > worth(b) { i } else { b }));
+                    let worth: Vec<i64> = (0..n).map(|i| if out[i] { -1_000_000_000 + round[i] as i64 } else { score[i] }).collect();
+                    end = Some(top(&worth)); // level = draw
                     break;
                 }
             }
         }
-        jo! {
-            "n": n, "targets": targets, "score": score, "round": round, "out": out, "hits": hits, "current": cur, "visits": visits, "finished": winner.is_some(), "winner": winner,
-            "event": winner.map(|p| jo! { "type": "match", "side": p, "p": p })
-        }
+        let s = jo! {
+            "n": n, "targets": targets, "score": score, "round": round, "out": out, "hits": hits, "current": cur, "visits": visits };
+        finish(s, end)
     }
     pub fn stats(s: &J, config: &J) -> J {
         (0..config["players"].len())

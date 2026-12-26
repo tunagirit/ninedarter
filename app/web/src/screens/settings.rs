@@ -129,8 +129,11 @@ fn import() {
             let text = js::wait(js::call(&file, "text", &[])).await.ok().and_then(|v| v.as_string());
             match text.and_then(|x| state::import(&x, is_tr())) {
                 Some(s) => {
-                    state::replace(s);
-                    snack(t("settings.imported"));
+                    let ask = tv("settings.importText", &[("n", &s["matches"].len()), ("p", &s["players"].len())]);
+                    if confirm(Ask { title: t("settings.importQ").into(), text: ask, ok: t("settings.importBtn"), cancel: t("common.cancel"), icon: "warning", danger: true }).await {
+                        state::replace(s);
+                        snack(t("settings.imported"));
+                    }
                 }
                 None => snack(t("settings.importFail")),
             }

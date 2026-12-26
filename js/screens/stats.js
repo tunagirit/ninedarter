@@ -16,17 +16,19 @@ function playerMatches(matches, pid, types) {
 export function aggregateX01(matches, pid) {
   const list = playerMatches(matches, pid, ['x01']);
   const a = { n: list.length, wins: 0, multi: 0, points: 0, darts: 0, f9p: 0, f9d: 0, t180: 0, t140: 0, t100: 0, t60: 0, dbl: 0, co: 0, hiCo: 0, best: null, high: 0, series: [] };
+  let coDbl = 0;
   for (const { m, s } of list) {
     if (m.players.length > 1) { a.multi++; if (isWinner(m, pid)) a.wins++; }
     a.points += s.points; a.darts += s.darts; a.f9p += s.f9points; a.f9d += s.f9darts;
     a.t180 += s.t180; a.t140 += s.t140; a.t100 += s.t100; a.t60 += s.t60; a.dbl += s.dblDarts; a.co += s.checkouts;
+    coDbl += s.coDbl ?? (m.config.out === 'straight' ? 0 : Math.min(s.checkouts, s.dblDarts));
     a.hiCo = Math.max(a.hiCo, s.hiCo); a.high = Math.max(a.high, s.high);
-    if (s.bestLeg != null && (a.best == null || s.bestLeg < a.best)) a.best = s.bestLeg;
+    if (s.bestLeg != null && (s.checkouts || m.config.teams) && (a.best == null || s.bestLeg < a.best)) a.best = s.bestLeg;
     a.series.push(s.avg);
   }
   a.avg = a.darts ? (a.points / a.darts) * 3 : 0;
   a.f9 = a.f9d ? (a.f9p / a.f9d) * 3 : 0;
-  a.coPct = a.dbl ? (a.co / a.dbl) * 100 : 0;
+  a.coPct = a.dbl ? (coDbl / a.dbl) * 100 : 0;
   return a;
 }
 

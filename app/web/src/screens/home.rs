@@ -109,7 +109,7 @@ fn quick() {
 }
 /// Uses the last Cricket setup (players, mode, scoring) or opens the Cricket setup.
 fn quick_cricket() {
-    let last = state::get()["lastSetup"]["cricket"].clone();
+    let last = super::setup::last_setup(&state::get(), "cricket", false);
     if last.no() {
         return go("#/play/cricket");
     }

@@ -16,7 +16,7 @@ fn online_runs() -> bool {
 }
 fn park(s: &mut J, m: J, without: &J) {
     let rest: Vec<J> = s["paused"].a().iter().filter(|p| p["id"] != *without && p["id"] != m["id"]).cloned().collect();
-    let l: J = std::iter::once(m.with("pausedAt", env::now())).chain(rest).take(10).collect();
+    let l: J = std::iter::once(m.with("pausedAt", env::now())).chain(rest).collect();
     s.set("paused", l);
 }
 pub fn start(kind: &str, config: J) {
@@ -37,7 +37,7 @@ pub fn begin(kind: &str, config: J, extra: Option<J>) {
         match &extra {
             Some(x) => m.merge(x),
             None => {
-                s.at("lastSetup").set(kind, &config);
+                s.at("lastSetup").set(if config["mode"].s() == "akyaka" { "akyaka" } else { kind }, &config);
             }
         }
         s.set("active", m);

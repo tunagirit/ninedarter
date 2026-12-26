@@ -58,6 +58,7 @@ pub struct X01Sum {
 pub fn aggregate_x01(matches: &J, pid: &str) -> X01Sum {
     let list = player_matches(matches, pid, &["x01"]);
     let mut a = X01Sum { n: list.len(), ..Default::default() };
+    let mut co_dbl = 0.0;
     for (m, s) in list {
         if m["players"].len() > 1 {
             a.multi += 1;
@@ -73,9 +74,13 @@ pub fn aggregate_x01(matches: &J, pid: &str) -> X01Sum {
         a.t60 += s["t60"].n();
         a.dbl += s["dblDarts"].n();
         a.co += s["checkouts"].n();
+        // older versions did not save how many finishes belong to the counted darts
+        co_dbl += s["coDbl"].num().unwrap_or(if m["config"]["out"].s() == "straight" { 0.0 } else { s["checkouts"].n().min(s["dblDarts"].n()) });
         a.hi_co = a.hi_co.max(s["hiCo"].n());
         a.high = a.high.max(s["high"].n());
-        if let Some(b) = s["bestLeg"].num() {
+        // older versions also took legs won at the bull; without a finish it can only be one of those
+        let finished = s["checkouts"].n() > 0.0 || m["config"]["teams"].yes();
+        if let Some(b) = s["bestLeg"].num().filter(|_| finished) {
             a.best = Some(a.best.map_or(b, |x| x.min(b)));
         }
         a.series.push(s["avg"].n());
@@ -83,7 +88,7 @@ pub fn aggregate_x01(matches: &J, pid: &str) -> X01Sum {
     let per = |x: f64, y: f64, k: f64| if y != 0.0 { x / y * k } else { 0.0 };
     a.avg = per(a.points, a.darts, 3.0);
     a.f9 = per(a.f9p, a.f9d, 3.0);
-    a.co_pct = per(a.co, a.dbl, 100.0);
+    a.co_pct = per(co_dbl, a.dbl, 100.0);
     a
 }
 

@@ -65,6 +65,10 @@ struct Engine {
     waiting: bool,
     check: bool,
     remote: Option<Rc<Remote>>,
+    /// what the camera was asked for: { zoom, torch }
+    options: J,
+    sending: bool,
+    again: bool,
     /// The newest straightened picture, for the live view and for adding a dart by hand
     view: Option<Pic>,
     view_n: u32,
@@ -81,6 +85,8 @@ thread_local! {
     /// The state changed
     pub static CAM: Topic = Topic::default();
     pub static CAM_EVENTS: Wire<CamEvent> = Wire::default();
+    /// An option was taken (true) or refused: name, value
+    pub static CAM_OPTION: Wire<(&'static str, f64, bool)> = Wire::default();
     /// The camera is about to be opened: whoever else uses it lets go.
     pub static CAM_OPENING: Topic = Topic::default();
 }
@@ -203,6 +209,14 @@ pub fn first_track(s: &MediaStream) -> Option<MediaStreamTrack> {
 pub fn stop_stream(s: &MediaStream) {
     s.get_tracks().iter().for_each(|t| t.unchecked_into::<MediaStreamTrack>().stop());
 }
+/// Was the camera itself forbidden (not only its zoom)? Then asking again is pointless.
+async fn blocked(e: &JsValue) -> bool {
+    if error_key(e) != "cam.errDenied" {
+        return false;
+    }
+    let p = js::call(&js::navigator("permissions"), "query", &[js::from_j(&jo! { "name": "camera" })]);
+    js::wait(p).await.is_ok_and(|s| js::get(&s, "state") == "denied")
+}
 async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
     let my = new_session();
     close_stream();
@@ -212,7 +226,16 @@ async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
     } else {
         want.set("deviceId", jo! { "exact": device });
     }
-    let s = user_media(want).await?;
+    // without this right some browsers let nobody use the zoom of the camera
+    let asks = js::call(&js::navigator("mediaDevices"), "getSupportedConstraints", &[]).is_ok_and(|c| js::get(&c, "zoom").is_truthy());
+    let s = if asks {
+        match user_media(want.clone().with("zoom", true)).await {
+            Err(e) if my == SESSION.get() && !blocked(&e).await => user_media(want).await?,
+            r => r?,
+        }
+    } else {
+        user_media(want).await?
+    };
     if my != SESSION.get() {
         stop_stream(&s);
         return Ok(None);
@@ -227,6 +250,7 @@ async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
         v
     });
     eng(|e| {
+        e.options = J::obj();
         e.stream = Some(Clone::clone(&s)); // s.clone() would be the function of the browser: a second camera stream
         e.video = Some(video.clone());
     });
@@ -276,12 +300,38 @@ async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
     };
     Ok(Some(Opened { id: now["deviceId"].or_no(device).text(), cams, torch: js::get(&caps, "torch").is_truthy(), zoom }))
 }
-/// Light and zoom
-pub fn cam_option(o: J) {
-    if let Some(t) = cam_stream().as_ref().and_then(first_track) {
-        let p = js::call(&t, "applyConstraints", &[js::from_j(&jo! { "advanced": [o] })]);
-        spawn(async { drop(js::wait(p).await) });
+/// Light and zoom. Always sent together: what a new request leaves out goes back to normal.
+pub fn cam_option(k: &'static str, v: impl Into<J>) {
+    eng(|e| {
+        e.options.set(k, v);
+    });
+    send_options(k);
+}
+/// One request at a time, then the newest values: a slider moves faster than a camera.
+fn send_options(k: &'static str) {
+    if eng(|e| {
+        e.again = true;
+        std::mem::replace(&mut e.sending, true)
+    }) {
+        return;
     }
+    spawn(async move {
+        while eng(|e| std::mem::take(&mut e.again)) {
+            let (o, Some(t)) = (eng(|e| e.options.clone()), cam_stream().as_ref().and_then(first_track)) else { break };
+            let r = js::wait(js::call(&t, "applyConstraints", &[js::from_j(&jo! { "advanced": [o.clone()] })])).await;
+            if cam_stream().as_ref().and_then(first_track).as_ref() != Some(&t) {
+                continue; // another camera meanwhile
+            }
+            for name in ["zoom", "torch"].into_iter().filter(|n| !o[*n].is_null() && (r.is_ok() || *n == k)) {
+                if r.is_err() {
+                    eng(|e| e.options.del(name));
+                }
+                say(&CAM_OPTION, &(name, if o[name].yes() { o[name].num().unwrap_or(1.0) } else { 0.0 }, r.is_ok()));
+            }
+            sleep(60).await;
+        }
+        eng(|e| e.sending = false);
+    });
 }
 fn close_stream() {
     let (s, v) = eng(|e| (e.stream.take(), e.video.clone()));
@@ -299,10 +349,15 @@ fn revive() {
         return;
     }
     let device = eng(|e| e.cal.as_ref().map(|c| c.device.clone())).unwrap_or_default();
+    let options = eng(|e| e.options.clone());
     spawn(async move {
         match open_camera(&device).await {
             Ok(None) => {}
             Ok(Some(_)) => {
+                if !options.o().is_empty() {
+                    eng(|e| e.options = options); // the light and the zoom it had
+                    send_options("zoom");
+                }
                 moved();
                 change(|s| s.error = None);
             }

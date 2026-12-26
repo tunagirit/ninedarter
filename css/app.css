@@ -1328,3 +1328,61 @@ a.btn { text-decoration: none; }
 /* the strip takes room: the cricket board still has to show every row */
 @media (max-width: 899px) { .online-bar { min-height: 36px; padding-top: 2px; padding-bottom: 2px; } .online-bar ~ .game-body .cricket .head .thrower { display: none; } .online-bar ~ .game-body .cricket .head { padding: 4px 6px; } .online-bar ~ .game-body .cricket .head .avatar { width: 30px; height: 30px; font-size: 12px; } }
 @media (max-height: 480px) { .online-bar ~ .game-body .cricket .head .avatar-wrap, .online-bar ~ .game-body .cricket .head .avatar { display: none; } }
+
+/* ---- many players, teams and long boards on small screens: nothing may cover or cut the score ---- */
+.players.full > .pcard { padding: 7px 12px; }
+.players.full { gap: 6px; }
+@media (orientation: portrait) and (max-height: 760px) { .players.full ~ .input-panel .keypad:not(.row1) { height: clamp(176px, calc(33 * var(--vh)), 470px); } .players.full ~ .input-panel .dartpad { height: clamp(176px, calc(35 * var(--vh)), 470px); } }
+/* a low card: the name (and the way out) on the left, the score on the right */
+@container (max-height: 92px) {
+  .players > .pcard:not(.team) .pname { flex: 1 1 auto; margin-right: 46cqw; gap: 6px; min-height: 0; }
+  .players > .pcard:not(.team) .pname > .avatar, .players > .pcard:not(.team) .pname > .avatar-wrap { display: none; }
+  .players > .pcard:not(.team) .pname .title-m { font-size: clamp(13px, min(9cqw, 40cqh), 20px); }
+  .players > .pcard:not(.team) .legs { gap: 3px; }
+  .players > .pcard:not(.team) .legs .pip { min-width: 20px; height: 20px; padding: 0 5px; font-size: 12px; }
+  .players > .pcard:not(.team) .rem, .players.many > .pcard:not(.team) .rem { position: absolute; right: 12px; top: 0; bottom: 0; font-size: clamp(24px, min(24cqw, 90cqh), 60px); }
+  .players > .pcard:not(.team) .sub, .players > .pcard:not(.team) .visits { display: none; }
+  .players > .pcard:not(.team) .hint { display: flex; flex-wrap: nowrap; gap: 4px; width: 54cqw; flex: none; }
+  .players > .pcard:not(.team) .hint b { font-size: 11px; line-height: 13px; padding: 0; background: none; color: inherit; }
+  .players > .pcard .turn-dot { display: none; }
+}
+/* teams: the names take their room first */
+.players > .pcard.team .rem, .players.many > .pcard.team .rem { font-size: clamp(28px, min(40cqw, 27cqh), 240px); }
+@container (max-height: 250px) {
+  .players > .pcard.team .sub span:nth-child(n+2) { display: none; }
+  .players > .pcard.team .team-members .tm { padding-top: 0; padding-bottom: 0; }
+  .players > .pcard.team .team-members .tm .avatar { width: 24px; height: 24px; font-size: 11px; }
+  .players > .pcard.team .hint b { font-size: 14px; }
+  .players > .pcard.team.crowd .tm:not(.on) > .ellipsis { display: none; }
+  .players > .pcard.team.crowd .tm:not(.on) { padding: 0; }
+}
+@container (max-height: 165px) {
+  .players > .pcard.team .pname { margin-right: 44cqw; }
+  .players > .pcard.team .pname .legs { position: absolute; right: 12px; top: 10px; }
+  .players > .pcard.team .tm > .ellipsis { display: none; }
+  .players > .pcard.team .tm, .players > .pcard.team .tm.on { padding: 0; }
+  .players > .pcard.team .sub { display: none; }
+  .players > .pcard.team .rem, .players.many > .pcard.team .rem { position: absolute; right: 14px; bottom: 9px; font-size: clamp(26px, min(26cqw, 44cqh), 60px); }
+  .players > .pcard.team .hint { width: 52cqw; gap: 3px; }
+  .players > .pcard.team .hint b { font-size: 11px; line-height: 13px; padding: 0; background: none; color: inherit; }
+}
+/* Cricket: every row of the board */
+.cricket .cell.num { line-height: 1; }
+@media (orientation: portrait) {
+  .cricket.compact { gap: 3px; }
+  .cricket.compact { grid-auto-rows: minmax(18px, 1fr); }
+  .cricket.compact .cell { min-height: 18px; }
+}
+@media (orientation: portrait) and (max-height: 780px) {
+  .game:not(.cricket-board-mode) .cricket .head .thrower, .cricket .head > .avatar, .cricket .head > .avatar-wrap { display: none; }
+  .cricket .head, .cricket.compact .head { padding: 4px 4px 5px; }
+  .cricket .cell.num { font-size: clamp(15px, calc(2.6 * var(--vh)), 26px); }
+  .cricket.compact { gap: 2px; }
+  .cricket.compact .cell.num { font-size: 15px; }
+  .cricket.compact .cell.num.txt { font-size: 12px; }
+  .cricket.compact ~ .input-panel .dartpad:not(.cols4) { height: clamp(140px, calc(25 * var(--vh)), 400px); }
+  .cricket .head .tm-list { flex-direction: row; justify-content: center; gap: 3px; }
+  .cricket .head .tm-row { padding: 0; min-width: 0; }
+  .cricket .head .tm-row .tm-no, .cricket .head .tm-row:not(.on) .ellipsis { display: none; }
+  .cricket .head .tm-row.on { padding-right: 6px; }
+}

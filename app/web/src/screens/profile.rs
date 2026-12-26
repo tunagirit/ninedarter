@@ -481,7 +481,13 @@ fn sync() {
 }
 fn sign_out() {
     spawn(async {
-        if confirm(Ask { title: t("profile.signOutQ").into(), text: t("profile.signOutText").into(), ok: t("profile.signOut"), cancel: t("common.cancel"), icon: "", danger: false }).await {
+        let text = format!("{} {}", t("profile.signOutText"), t("profile.signOutAlso"));
+        if confirm(Ask { title: t("profile.signOutQ").into(), text, ok: t("profile.signOut"), cancel: t("common.cancel"), icon: "", danger: false }).await {
+            let _ = cloud::sync_matches().await; // upload what is left before the device forgets this account's games
+            let n = cloud::only_here();
+            if n > 0 && !confirm(Ask { title: tv("profile.unsentQ", &[("n", &n)]), text: t("profile.unsentText").into(), ok: t("profile.unsentOk"), cancel: t("common.cancel"), icon: "warning", danger: true }).await {
+                return;
+            }
             if let Err(e) = cloud::sign_out().await {
                 return snack(t(err_key(&e)));
             }

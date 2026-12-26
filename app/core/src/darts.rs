@@ -159,7 +159,7 @@ fn build_table(out: Rule) -> Table {
     }
     let finishers: Vec<Dart> = all.iter().copied().filter(|x| out.fits(x)).collect();
     let mut t: Table = std::array::from_fn(|_| vec![None; 181]);
-    for v in 2..=180i64 {
+    for v in 1..=180i64 {
         let mut best: [Option<(Vec<Dart>, f64)>; 3] = [None, None, None];
         let keep = |b: &mut Option<(Vec<Dart>, f64)>, darts: &[Dart], f: Dart, p: f64| {
             if b.as_ref().is_none_or(|c| p < c.1) {
@@ -226,6 +226,11 @@ pub fn checkout_route(rem: i64, left: usize, out: Rule) -> Option<Vec<Dart>> {
 }
 pub fn min_checkout_darts(rem: i64, out: Rule) -> Option<i64> {
     (1..=3).find(|k| checkout_route(rem, *k, out).is_some()).map(|k| k as i64)
+}
+
+/// Can the first scoring visit under this in-rule be worth `score`? (double in: 170 at most) It is a finish thrown the other way round.
+pub fn can_open(score: i64, inn: Rule) -> bool {
+    inn == Rule::Straight || score == 0 || checkout_route(score, 3, inn).is_some()
 }
 
 // ---------- visit evaluation ----------

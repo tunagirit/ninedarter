@@ -9,7 +9,7 @@ use crate::ui::*;
 use crate::view::*;
 use crate::{native, net, play, video, voice};
 use nd_core::cricket::{self, Cricket, Mode};
-use nd_core::darts::{checkout_route, d, evaluate, is_one_dart_finish, is_valid_visit_score, min_checkout_darts, Dart, Rule, MISS};
+use nd_core::darts::{can_open, checkout_route, d, evaluate, is_one_dart_finish, is_valid_visit_score, min_checkout_darts, Dart, Rule, MISS};
 use nd_core::game::State;
 use nd_core::i18n::{t, tv};
 use nd_core::numbers::fmt1;
@@ -74,6 +74,14 @@ struct Match<T: 'static> {
     last: Sig<(J, Rc<T>)>,
     calc: fn(&J, &[J]) -> T,
     locked: Sig<bool>,
+    /// the clock behind `locked`
+    wait: Sig<i32>,
+}
+/// What "undo" does before it takes back a visit
+struct Back {
+    /// there is something that is not entered yet
+    on: bool,
+    f: Rc<dyn Fn() -> bool>,
 }
 impl<T> Clone for Match<T> {
     fn clone(&self) -> Self {
@@ -86,7 +94,7 @@ impl<T: Turn + 'static> Match<T> {
         c.store();
         let a = state::get()["active"].clone();
         let s = Rc::new(calc(&a["config"], a["actions"].a()));
-        Match { last: c.sig((a, s)), calc, locked: c.sig(false) }
+        Match { last: c.sig((a, s)), calc, locked: c.sig(false), wait: c.sig(0) }
     }
     fn both(&self) -> (J, Rc<T>) {
         let a = state::get()["active"].clone();
@@ -114,10 +122,22 @@ impl<T: Turn + 'static> Match<T> {
     fn lock(&self, ms: i32, f: impl FnOnce() + 'static) {
         let l = self.locked;
         l.set(true);
-        later(ms, move || {
+        self.wait.put(later(ms, move || {
             l.set(false);
             f();
+        }));
+    }
+    /// Undo first stops a visit that is shown but not entered yet and takes back its last dart (`pop`: false when there is none).
+    fn back(self, on: bool, pop: impl Fn() -> bool + 'static) -> Back {
+        let f = Rc::new(move || {
+            let waits = self.locked.get();
+            if waits {
+                stop_later(self.wait.get());
+                self.locked.set(false);
+            }
+            pop() || waits
         });
+        Back { on: on || self.locked.get(), f }
     }
     fn push(&self, action: J) {
         after_push(&self.a(), play::push(action));
@@ -229,16 +249,24 @@ enum Menu {
     Cricket { board: bool },
     Plain,
 }
-fn game_top(a: &J, sub: String, more: Html, menu: Menu) -> Html {
+/// Takes the last entry out of a list on the screen.
+fn pop<T>(l: Sig<Vec<T>>) -> bool {
+    let some = !l.with(Vec::is_empty);
+    if some {
+        l.upd(|l| l.pop());
+    }
+    some
+}
+fn game_top(a: &J, sub: String, more: Html, menu: Menu, before: Back) -> Html {
     let online = a["online"].yes();
-    let can = if online { net::can_undo(a) } else { !a["actions"].is_empty() };
+    let can = before.on || if online { net::can_undo(a) } else { !a["actions"].is_empty() };
     let leave = with!(a; move || {
         let a = a.clone();
         spawn(async move { if online { leave_dialog(a).await } else { exit_dialog().await } });
     });
-    let back = || {
+    let back = move || {
         haptic(15);
-        if play::undo() {
+        if !(before.f)() && play::undo() {
             snack(t("game.undone"));
         }
     };
@@ -506,7 +534,7 @@ impl X01In {
             return;
         }
         let (score, before) = (quick.unwrap_or_else(|| self.entry.get().parse().unwrap_or(0)), s.remaining[s.side]);
-        if !is_valid_visit_score(score) {
+        if !is_valid_visit_score(score) || (!s.opened[s.side] && !can_open(score, s.rules.inn)) {
             return self.fail();
         }
         let (after, out) = (before - score, s.rules.out);
@@ -532,6 +560,14 @@ impl X01In {
             self.m.push(jo! { "score": score, "dbl": dbl });
         }
         self.entry.set(String::new());
+    }
+    /// The last dart or digit that is not entered yet
+    fn take_back(&self) -> bool {
+        let digit = self.entry.with(|e| !e.is_empty());
+        if digit {
+            self.entry.upd(|e| e.pop());
+        }
+        pop(self.darts) || digit
     }
     fn enter(self, quick: Option<i64>) {
         spawn(self.ok(quick));
@@ -654,7 +690,7 @@ fn x01_game(c: Cx) -> impl Fn() -> Html + 'static {
             let route = if active && bo.is_none() && set["hints"].yes() && rem <= 170 { checkout_route(rem, left, s.rules.out) } else { None };
             let mine: Vec<&x01::Visit> = s.visits.iter().filter(|v| v.s == k).collect();
             html! {
-                <div class={if active { "pcard active" } else { "pcard" }} key={format!("side{k}")}>
+                <div class={format!("pcard{}{}{}", if active { " active" } else { "" }, if is_team_game(cf) { " team" } else { "" }, if s.sides[k].len() > 2 { " crowd" } else { "" })} key={format!("side{k}")}>
                     <span class="turn-dot"></span>
                     <div class="pname">{side_head(cf, k, &s, active)}
                         <div class="legs">if cf["sets"].yes() { <span class="pip" title={t("setup.sets")}>{s.sets_won[k]}</span> }<span class="pip" title={t("setup.legs")}>{s.legs_won[k]}</span></div>
@@ -735,9 +771,9 @@ fn x01_game(c: Cx) -> impl Fn() -> Html + 'static {
         };
         html! {
             <div class="game">
-                {game_top(&a, sub, icon_btn("", "leaderboard", t("game.liveStats"), stats), Menu::X01)}
+                {game_top(&a, sub, icon_btn("", "leaderboard", t("game.liveStats"), stats), Menu::X01, m.back(!darts.is_empty() || !empty, with!(cam; move || if cam.on() { cam.take_back() } else { i.take_back() })))}
                 <div class="game-body">
-                    <div class={if many { "players many" } else { "players" }}>{ for (0..s.n).map(card) }</div>
+                    <div class={match s.n { 0..=2 => "players", 3..=6 => "players many", _ => "players many full" }}>{ for (0..s.n).map(card) }</div>
                     <div class={if botting { "input-panel waiting" } else { "input-panel" }}>
                         {net_panel}
                         if botting { <div class="entry botmsg" style="justify-content:center;gap:12px">{thinking(pl)}</div> }
@@ -1019,7 +1055,7 @@ fn cricket_game(c: Cx) -> impl Fn() -> Html + 'static {
         };
         html! {
             <div class={if board { "game cricket-board-mode" } else { "game" }}>
-                {game_top(&a, sub, Html::default(), Menu::Cricket { board: can_board })}
+                {game_top(&a, sub, Html::default(), Menu::Cricket { board: can_board }, m.back(!darts.is_empty(), with!(cam; move || if cam.on() { cam.take_back() } else { pop(manual) })))}
                 <div class="game-body">
                     <div class={if targets.len() > 8 { "cricket compact" } else { "cricket" }}>
                         <div class="crow headrow" style={cols.clone()}>
@@ -1044,10 +1080,10 @@ fn progress(players: &J, cur: usize, value: impl Fn(usize) -> f64, max: f64, rig
         </div>
     }) }</div> }
 }
-fn frame(a: &J, sub: String, side: Html, panel: Html) -> Html {
+fn frame(a: &J, sub: String, side: Html, panel: Html, back: Back) -> Html {
     html! {
         <div class="game">
-            {game_top(a, sub, Html::default(), Menu::Plain)}
+            {game_top(a, sub, Html::default(), Menu::Plain, back)}
             <div class="game-body"><div class="stack train-side">{side}</div><div class="input-panel">{panel}</div></div>
         </div>
     }
@@ -1066,6 +1102,10 @@ fn train_cam(c: Cx, m: Match<J>, done: impl Fn(&[Dart]) -> bool + 'static, submi
         submit: Rc::new(submit),
         ask: None,
     })
+}
+/// Games where one tap is the whole visit: only the camera has single darts.
+fn cam_back(m: Match<J>, cam: &Cam) -> Back {
+    m.back(cam.on() && !cam.darts().is_empty(), with!(cam; move || cam.on() && cam.take_back()))
 }
 /// One tap ends the visit.
 fn one_tap(m: Match<J>, good: bool, ms: u32, action: J) {
@@ -1173,8 +1213,9 @@ fn atc_game(c: Cx) -> impl Fn() -> Html + 'static {
                         <button class={format!("key ok big step{k}")} disabled={k > 1 && tgt == 25} onclick={move |_: MouseEvent| add(k.into())}>{t(l)}<small>{"+"}{k}</small></button> }) }
                 } else { <button class="key ok big" onclick={move |_: MouseEvent| add(true.into())}><span class="row">{icon("check")}{" "}{t("game.hit")}</span></button> }
             </div>
+            <button class="key alt slim" aria-label={t("game.delete")} onclick={move |_: MouseEvent| { pop(manual); }} disabled={hits.is_empty() || m.locked.get()}>{icon("backspace")}</button>
         </> } };
-        frame(&a, tv("game.dartsN", &[("n", &(thrown + hits.len() as f64))]), side, panel)
+        frame(&a, tv("game.dartsN", &[("n", &(thrown + hits.len() as f64))]), side, panel, m.back(!hits.is_empty(), with!(cam; move || if cam.on() { cam.take_back() } else { pop(manual) })))
     }
 }
 
@@ -1193,7 +1234,7 @@ fn bobs_game(c: Cx) -> impl Fn() -> Html + 'static {
             {big_target("flower", format!("{} · {} {}", players[cur]["name"].text(), t("stats.score"), s["score"][cur].i()), double_label(tgt), html! { <div class="body-m">{"±"}{if tgt == 25 { 50 } else { tgt * 2 }}</div> })}
             {progress(players, cur, |i| s["round"][i].n(), 21.0, |i| format!("{}{}", if s["out"][i].yes() { "✕ " } else { "" }, s["score"][i].i()))}
         </> };
-        frame(&a, format!("{} {}/21", t("game.round"), (s["round"][cur].i() + 1).min(21)), side, if cam.on() { cam.panel() } else { hit_keys(m) })
+        frame(&a, format!("{} {}/21", t("game.round"), (s["round"][cur].i() + 1).min(21)), side, if cam.on() { cam.panel() } else { hit_keys(m) }, cam_back(m, &cam))
     }
 }
 
@@ -1227,7 +1268,7 @@ fn checkout_game(c: Cx) -> impl Fn() -> Html + 'static {
                 <button class="key ok" onclick={move |_: MouseEvent| one_tap(m, true, 25, jo! { "ok": true, "darts": k })} disabled={route.len() > k}>{k}{" "}<span class="label-l" style="margin-left:4px">{t("stats.dartsShort")}</span></button> }) }</div>
             {missed_key(m, 3)}
         </> } };
-        frame(&a, format!("{}/{n} · ✓ {hits}", (idx + 1).min(n)), side, panel)
+        frame(&a, format!("{}/{n} · ✓ {hits}", (idx + 1).min(n)), side, panel, cam_back(m, &cam))
     }
 }
 
@@ -1248,7 +1289,7 @@ fn c121_game(c: Cx) -> impl Fn() -> Html + 'static {
                 <button class="key ok" onclick={move |_: MouseEvent| one_tap(m, true, 25, jo! { "ok": true, "darts": v * 3 })}>{tv("game.visitN", &[("n", &v)])}</button> }) }</div>
             {missed_key(m, 9)}
         </> };
-        frame(&a, format!("{}/{rounds} · {} {}", (done + 1).min(rounds), t("stats.best"), s["best"].or_no("–").text()), side, panel)
+        frame(&a, format!("{}/{rounds} · {} {}", (done + 1).min(rounds), t("stats.best"), s["best"].or_no("–").text()), side, panel, m.back(false, || false))
     }
 }
 
@@ -1267,7 +1308,7 @@ fn doubles_game(c: Cx) -> impl Fn() -> Html + 'static {
             {big_target("clover", format!("{} · {} {}", players[cur]["name"].text(), t("stats.hits"), s["hits"][cur].i()), double_label(target()), Html::default())}
             {progress(players, cur, |i| s["round"][i].n(), 21.0, |i| s["hits"][i].text())}
         </> };
-        frame(&a, format!("{}/21", (s["round"][cur].i() + 1).min(21)), side, if cam.on() { cam.panel() } else { hit_keys(m) })
+        frame(&a, format!("{}/21", (s["round"][cur].i() + 1).min(21)), side, if cam.on() { cam.panel() } else { hit_keys(m) }, cam_back(m, &cam))
     }
 }
 
@@ -1314,6 +1355,6 @@ fn shanghai_game(c: Cx) -> impl Fn() -> Html + 'static {
             </div>
             <button class="key alt slim" onclick={move |_: MouseEvent| manual.upd(|l| { l.pop(); })} disabled={ms.is_empty()}>{icon("backspace")}</button>
         </> } };
-        frame(&a, format!("{} {tgt}/{}", t("game.round"), s["rounds"].i()), side, panel)
+        frame(&a, format!("{} {tgt}/{}", t("game.round"), s["rounds"].i()), side, panel, m.back(!ms.is_empty(), with!(cam; move || if cam.on() { cam.take_back() } else { pop(manual) })))
     }
 }
