@@ -11,9 +11,13 @@ fn object(name: &str) -> Option<JsValue> {
 pub fn app() -> Option<JsValue> {
     object("NDApp")
 }
-/// { version, os, call(command, args) }
+/// { version, os, launcher, call(command, args) }
 pub fn desk() -> Option<JsValue> {
     object("NDDesk")
+}
+/// Renstek Launcher is on this computer: it does the updates
+pub fn by_launcher() -> bool {
+    desk().is_some_and(|d| js::get(&d, "launcher").as_bool() == Some(true))
 }
 pub fn in_app() -> bool {
     app().is_some() || desk().is_some()

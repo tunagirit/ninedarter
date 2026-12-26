@@ -6,7 +6,7 @@ import { availableVoices, speak } from '../voice.js';
 import { go } from '../match.js';
 import { TopBar } from './common.js';
 import { OfflinePlayers } from './players.js';
-import { app, desk, inApp, appVersion, onApp, findUpdate, startUpdate, saveFile, APK_URL, deskFile } from '../native.js';
+import { app, desk, inApp, appVersion, onApp, byLauncher, findUpdate, startUpdate, saveFile, APK_URL, deskFile } from '../native.js';
 import { deleteSamples } from '../cam/samples.js';
 
 const HUES = [50, 25, 350, 320, 285, 250, 220, 180, 150, 95];
@@ -17,6 +17,10 @@ const Row = ({ icon, title, sub, children }) => html`<div class="setting">
 
 /** In the Android and desktop apps: look for a newer version, load it and install it. */
 function UpdateCard() {
+  if (byLauncher) return html`<div class="card primary row install-card">
+    <${Icon} n="system_update" size=${32} />
+    <div class="grow"><div class="title-m">${t('upd.title')}</div><div class="body-s">v${appVersion()} · ${t('upd.launcher')}</div></div>
+  </div>`;
   const [s, set] = useState({ at: 'idle' });
   const check = async (quiet) => {
     set({ at: 'check' });

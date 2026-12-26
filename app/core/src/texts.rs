@@ -762,6 +762,7 @@ pub static TEXTS: &[(&str, Option<&str>, Option<&str>)] = &[
     ("upd.install", Some("Kuruluyor… Telefon sorarsa \"Güncelle\"ye bas."), Some("Installing… Tap \"Update\" if your phone asks.")),
     ("upd.installPc", Some("Kuruluyor… Uygulama birazdan yeniden açılacak."), Some("Installing… The app will reopen in a moment.")),
     ("upd.latest", Some("En güncel sürümü kullanıyorsun"), Some("You have the newest version")),
+    ("upd.launcher", Some("Güncellemeleri Renstek Launcher yapar"), Some("Renstek Launcher does the updates")),
     ("upd.load", Some("İndiriliyor… %{p}"), Some("Downloading… {p}%")),
     ("upd.new", Some("Yeni sürüm: v{v}"), Some("New version: v{v}")),
     ("upd.offline", Some("Kontrol edilemedi. İnternetini kontrol et."), Some("Could not check. Look at your connection.")),

@@ -1,5 +1,5 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for flags.
-const VERSION = 'nd-rust-v0.25.0-c87ad631';
+const VERSION = 'nd-rust-v0.25.0-fcec3038';
 const FLAGS = 'nd-flags';
 const SHELL = [
  './',
@@ -15,8 +15,8 @@ const SHELL = [
  './icons/renstek-mark.svg',
  './icons/icon-v3-192.png',
  './vendor/supabase.js',
- './ninedarter.js?v=35ba426eac',
- './ninedarter_bg.wasm?v=35ba426eac'
+ './ninedarter.js?v=47f9915af3',
+ './ninedarter_bg.wasm?v=47f9915af3'
 ];
 
 self.addEventListener('install', (e) => {

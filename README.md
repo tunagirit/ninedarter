@@ -73,7 +73,7 @@ Phone with Android 1.1 to 4.4? There is a separate offline app for it: [ninedart
 | macOS 12 or newer (Apple and Intel) | [DMG](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-mac.dmg) |
 | Linux (64-bit) | [AppImage](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.AppImage) · [deb](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.deb) |
 
-The whole app is written in Rust; this one uses Tauri around the same page. New versions install from inside the app: *Settings → App update*. Every update is signed; a file without the project's signature is refused.
+The whole app is written in Rust; this one uses Tauri around the same page. New versions install from inside the app: *Settings → App update* (on Windows, Renstek Launcher does it when it is installed). Every update is signed; a file without the project's signature is refused.
 
 The app is not signed with a paid Microsoft or Apple certificate, so the first start shows a warning. Windows: *More info → Run anyway*. macOS: *System Settings → Privacy & Security → Open Anyway*. On Linux the camera depends on the system's web view, and online matches show single pictures instead of live video.
 
@@ -119,7 +119,7 @@ Telefonun Android 1.1 – 4.4 mü? Onun için ayrı, internetsiz bir uygulama va
 | macOS 12 ve üstü (Apple ve Intel) | [DMG](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-mac.dmg) |
 | Linux (64 bit) | [AppImage](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.AppImage) · [deb](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter-linux.deb) |
 
-Uygulamanın tamamı Rust ile yazıldı; bilgisayar sürümü aynı sayfayı Tauri ile açar. Yeni sürümler uygulamanın içinden kurulur: *Ayarlar → Uygulama güncellemesi*. Her güncelleme imzalıdır; projenin imzasını taşımayan dosya kurulmaz.
+Uygulamanın tamamı Rust ile yazıldı; bilgisayar sürümü aynı sayfayı Tauri ile açar. Yeni sürümler uygulamanın içinden kurulur: *Ayarlar → Uygulama güncellemesi* (Windows'ta Renstek Launcher kuruluysa güncellemeyi o yapar). Her güncelleme imzalıdır; projenin imzasını taşımayan dosya kurulmaz.
 
 Uygulamanın ücretli Microsoft veya Apple sertifikası yok, bu yüzden ilk açılışta uyarı çıkar. Windows: *Ek bilgi → Yine de çalıştır*. macOS: *Sistem Ayarları → Gizlilik ve Güvenlik → Yine de Aç*. Linux'ta kamera, sistemin web görünümüne bağlıdır; online maçlarda canlı görüntü yerine tek tek resimler görünür.
 
