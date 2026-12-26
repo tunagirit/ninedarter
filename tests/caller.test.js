@@ -9,12 +9,12 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { clips, scores, words } from '../app/tools/caller.mjs';
 
-test('İngilizce kayıtların hepsi depoda, fazlası yok, uygulamanın istediği adlarla', () => {
-  const dir = new URL('../caller/en/', import.meta.url), have = fs.readdirSync(dir).sort();
-  assert.deepEqual(have, clips('en').map((c) => c.id + '.mp3').sort());
-  for (const f of have) { const n = fs.statSync(new URL(f, dir)).size; assert.ok(n > 4000 && n < 60000, `${f}: ${n}`); }
+for (const lang of ['tr', 'en']) test(`kayıtların hepsi depoda, fazlası yok, uygulamanın istediği adlarla: ${lang}`, () => {
+  const dir = new URL(`../caller/${lang}/`, import.meta.url), have = fs.readdirSync(dir).sort();
+  assert.deepEqual(have, clips(lang).map((c) => c.id + '.mp3').sort());
+  for (const f of have) { const n = fs.statSync(new URL(f, dir)).size; assert.ok(n > 3000 && n < 60000, `${f}: ${n}`); }
   const rs = fs.readFileSync(new URL('../app/web/src/voice.rs', import.meta.url), 'utf8');
-  for (const id of ['no-score', 'game-shot', 'match', 'draw', 'require']) assert.ok(rs.includes(`"${id}"`) && have.includes(id + '.mp3'), id);
+  for (const id of ['no-score', 'game-shot', 'match', 'draw', lang === 'en' && 'require'].filter(Boolean)) assert.ok(rs.includes(`"${id}"`) && have.includes(id + '.mp3'), id);
   for (const [k, w] of [['LEGS', 'leg'], ['SETS', 'set']]) assert.equal(have.filter((f) => f.startsWith(w + '-')).length, +rs.match(new RegExp(`const ${k}: i64 = (\\d+)`))[1]);
   assert.ok(fs.readFileSync(new URL('../desktop/web.mjs', import.meta.url), 'utf8').includes("'caller'"));
 });
@@ -22,7 +22,7 @@ test('İngilizce kayıtların hepsi depoda, fazlası yok, uygulamanın istediği
 test('üç dartla atılabilen her skorun kaydı var', () => {
   const s = scores(); assert.equal(s.length, 171);
   assert.deepEqual(Array.from({ length: 180 }, (_, i) => i + 1).filter((n) => !s.includes(n)), [163, 166, 169, 172, 173, 175, 176, 178, 179]);
-  for (const l of ['tr', 'en']) { const c = clips(l); const n = l === 'en' ? 213 : 177; assert.equal(c.length, n); assert.equal(new Set(c.map((x) => x.id)).size, n); assert.ok(c.every((x) => !/\d/.test(x.text))); }
+  for (const l of ['tr', 'en']) { const c = clips(l); const n = l === 'en' ? 213 : 379; assert.equal(c.length, n); assert.equal(new Set(c.map((x) => x.id)).size, n); assert.ok(c.every((x) => !/\d/.test(x.text))); }
 });
 test('sayılar yazıyla doğru', () => {
   assert.deepEqual([1, 10, 26, 100, 101, 140, 180].map((n) => words(n, 'tr')), ['bir', 'on', 'yirmi altı', 'yüz', 'yüz bir', 'yüz kırk', 'yüz seksen']);
@@ -36,6 +36,6 @@ test('kayıtlar üretilir, yoğunlukta yeniden denenir, var olan ikinci kez iste
   const run = () => new Promise((ok, no) => execFile(process.execPath, [fileURLToPath(new URL('../app/tools/caller.mjs', import.meta.url)), 'make', 'v1', '--lang', 'tr', '--only', '26,180', '--out', out], { env: { ...process.env, ELEVENLABS_API: `http://127.0.0.1:${srv.address().port}`, NO_PROXY: '127.0.0.1' } }, (e, s) => (e ? no(e) : ok(s))));
   try {
     await run(); assert.deepEqual(fs.readdirSync(path.join(out, 'tr')).sort(), ['180.mp3', '26.mp3']); assert.equal(seen.length, 3);
-    assert.ok(seen.some((b) => b.text === '[excited] yüz seksen!' && b.language_code === 'tr')); await run(); assert.equal(seen.length, 3);
+    assert.ok(seen.some((b) => b.text === '[excited] yüz sekseeeen!' && b.language_code === 'tr')); await run(); assert.equal(seen.length, 3);
   } finally { srv.close(); fs.rmSync(out, { recursive: true, force: true }); }
 });

@@ -10,7 +10,7 @@
 //     --again        makes clips that are already there once more
 // These are raw takes, and each one is a little different: make a few, keep the best of each, then
 //   python3 app/tools/caller_finish.py app/target/caller/en caller/en    cuts, sets the loudness and adds the hall
-// English was made like this with a designed voice; 180 is a recording of our own, turned into that voice (speech-to-speech).
+// Both were made like this with designed voices; the English 180 is a recording of our own, turned into that voice (speech-to-speech).
 // After a change of the clips: a new number for CLIPS in app/web/src/voice.rs, or browsers keep the old ones.
 // The key is read from ELEVENLABS_API_KEY. In a Claude cloud session the network adds it, and the variable stays empty.
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
@@ -36,8 +36,13 @@ export function scores() {
 }
 const NTH = 'first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth'.split(' ');
 const won = (what, n) => Object.fromEntries(NTH.slice(0, n).map((w, i) => [`${what}-${i + 1}`, `game shot and the ${w} ${what}!`]));
+const NTH_TR = ['', 'birinci', 'ikinci', 'üçüncü', 'dördüncü', 'beşinci', 'altıncı', 'yedinci', 'sekizinci', 'dokuzuncu'];
+const nthTr = (n) => (n === 1 ? 'ilk' : { 10: 'onuncu', 20: 'yirminci' }[n] || [TR10[Math.floor(n / 10)], NTH_TR[n % 10]].filter(Boolean).join(' '));
+const wonTr = (what, n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${what}-${i + 1}`, `${nthTr(i + 1)} ${what} bitti!`]));
+/** What is left, when three darts can finish it: Turkish says it in one breath, English is "you require" and the score */
+const left = () => Object.fromEntries(scores().filter((n) => n <= 170).map((n) => [`left-${n}`, `${words(n, 'tr')} kaldı.`]));
 const SAID = {
-  tr: { 'no-score': 'sayı yok.', bust: 'bast!', 'game-shot': 'oyun bitti!', match: 'oyun ve maç!', draw: 'berabere.', require: 'gerekiyor.' },
+  tr: { 'no-score': 'sayı yok.', 'game-shot': 'oyun bitti!', match: 'oyun ve maaaç!', ...wonTr('leg', 24), ...wonTr('set', 13), draw: 'berabere.', ...left(), 140: 'yüz kııırk!', 180: 'yüz sekseeeen!' },
   en: { 'no-score': 'no score.', 'game-shot': 'game shot!', match: 'game shot and the match!', ...won('leg', 24), ...won('set', 13), draw: "it's a draw.", require: 'you require', 140: 'one hundred and fooorty!' },
 };
 const loud = (id) => +id >= 100 || /^(game-shot|match|leg-.*|set-.*)$/.test(id); // small scores dry, from 100 on with excitement

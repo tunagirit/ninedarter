@@ -1,4 +1,4 @@
-//! The caller: a recorded referee (English, caller/en/*.mp3), or a voice of the device: Web Speech, or the voice of the Android / Linux app.
+//! The caller: a recorded referee (caller/tr and caller/en), and when a clip is missing the voice of the device: Web Speech, or the voice of the Android / Linux app.
 use crate::ui::spawn;
 use crate::view::{later, listen_always, sleep};
 use crate::{js, native};
@@ -19,10 +19,6 @@ fn voices() -> Vec<(String, String, JsValue)> {
     let text = |v: &JsValue, k: &str| js::get(v, k).as_string().unwrap_or_default();
     l.iter().map(|v| (text(&v, "name"), text(&v, "lang"), v)).collect()
 }
-/// (name, language)
-pub fn available(lang: &str) -> Vec<(String, String)> {
-    voices().into_iter().filter(|v| v.1.to_lowercase().starts_with(lang)).map(|v| (v.0, v.1)).collect()
-}
 pub fn init() {
     // the list comes a little later in some browsers: ask early
     voices();
@@ -34,7 +30,7 @@ pub fn init() {
     // a browser lets a page make sound only after a touch or a key
     for e in ["pointerup", "touchend", "keydown"] {
         listen_always(&js::window(), e, |_| {
-            if recorded() && level() != "off" {
+            if level() != "off" {
                 wake();
             }
         });
@@ -46,8 +42,6 @@ const CLIPS: &str = "1";
 /// "Game shot, and the first leg": so many are recorded, after that it is only "game shot"
 const LEGS: i64 = 24;
 const SETS: i64 = 13;
-/// What the setting `callerVoice` holds when the device's own voice is wanted; empty = the recorded referee where there is one
-pub const DEVICE: &str = "device";
 #[derive(Default)]
 struct Player {
     ctx: Option<JsValue>,
@@ -57,16 +51,15 @@ struct Player {
     end: f64,
     /// every call has a number: what comes late is not played any more
     turn: u32,
-    warmed: bool,
+    /// the language whose clips were fetched
+    warmed: &'static str,
 }
 thread_local!(static PLAYER: RefCell<Player> = RefCell::default());
 
-pub fn has_recorded(lang: &str) -> bool {
-    lang == "en"
-}
-fn recorded() -> bool {
-    let (lang, wanted) = (state::setting("lang").text(), state::setting("callerVoice").text());
-    has_recorded(&lang) && (wanted.is_empty() || wanted != DEVICE && !available(&lang).iter().any(|v| v.0 == wanted))
+/// The language of the referee: a setting of its own, at first that of the app
+pub fn language() -> &'static str {
+    let l = state::setting("callerLang").text();
+    if l == "tr" || l != "en" && nd_core::i18n::is_tr() { "tr" } else { "en" }
 }
 fn number(o: &JsValue, k: &str) -> f64 {
     js::get(o, k).as_f64().unwrap_or(0.0)
@@ -90,8 +83,9 @@ fn wake() -> Option<JsValue> {
     }
     Some(ctx)
 }
+/// `id`: language and name, "en/180"
 async fn file(id: &str) -> Result<JsValue, JsValue> {
-    let r = js::wait(js::call(&js::global(), "fetch", &[format!("caller/en/{id}.mp3?v={CLIPS}").into()])).await?;
+    let r = js::wait(js::call(&js::global(), "fetch", &[format!("caller/{id}.mp3?v={CLIPS}").into()])).await?;
     if !js::get(&r, "ok").is_truthy() {
         return Err(format!("caller: no {id}").into());
     }
@@ -168,27 +162,29 @@ fn play(ids: Vec<String>, after: bool, text: String) {
 /// Fetch every clip once, so that the service worker has them for a game without a network.
 pub fn warm() {
     let lite = js::get(&js::navigator("connection"), "saveData").is_truthy();
-    if !recorded() || level() == "off" || lite || native::in_app() || PLAYER.with_borrow_mut(|p| std::mem::replace(&mut p.warmed, true)) {
+    let lang = language();
+    if level() == "off" || lite || native::in_app() || PLAYER.with_borrow_mut(|p| std::mem::replace(&mut p.warmed, lang)) == lang {
         return;
     }
-    later(3000, || {
-        spawn(async {
+    later(3000, move || {
+        spawn(async move {
             // on the first visit the service worker takes its time, and without it nothing is kept
             for n in 0.. {
                 if js::get(&js::navigator("serviceWorker"), "controller").is_object() {
                     break;
                 }
                 if n == 60 {
-                    return PLAYER.with_borrow_mut(|p| p.warmed = false);
+                    return PLAYER.with_borrow_mut(|p| p.warmed = "");
                 }
                 sleep(2000).await;
             }
             let scores = (1..=180).filter(|n| ![163, 166, 169, 172, 173, 175, 176, 178, 179].contains(n)).map(|n: i64| n.to_string());
             let said = ["no-score", "game-shot", "match", "draw", "require"].map(String::from);
             let parts = (1..=LEGS).map(|n| format!("leg-{n}")).chain((1..=SETS).map(|n| format!("set-{n}")));
-            for id in scores.chain(said).chain(parts) {
-                if file(&id).await.is_err() {
-                    return PLAYER.with_borrow_mut(|p| p.warmed = false); // the next game tries again
+            let left = (1..=170).filter(|n| lang == "tr" && ![163, 166, 169].contains(n)).map(|n| format!("left-{n}"));
+            for id in scores.chain(said).chain(parts).chain(left).filter(|id| lang == "en" || id != "require") {
+                if file(&format!("{lang}/{id}")).await.is_err() {
+                    return PLAYER.with_borrow_mut(|p| p.warmed = ""); // the next game tries again
                 }
             }
         })
@@ -201,20 +197,17 @@ fn level() -> String {
     }
     state::setting("callerLevel").or_no("all").text()
 }
-fn say(ids: &[&str], after: bool, text: &str) {
-    if level() == "off" {
-    } else if recorded() {
-        play(ids.iter().map(|s| s.to_string()).collect(), after, text.into());
-    } else {
-        device(text);
+fn say(ids: Vec<String>, after: bool, text: String) {
+    if level() != "off" {
+        let lang = language();
+        play(ids.into_iter().map(|id| format!("{lang}/{id}")).collect(), after, text);
     }
 }
 fn device(text: &str) {
-    let lang = state::setting("lang").text();
-    let (code, wanted) = (if lang == "tr" { "tr-TR" } else { "en-GB" }, state::setting("callerVoice").text());
+    let lang = language();
+    let code = if lang == "tr" { "tr-TR" } else { "en-GB" };
     if let Some(a) = native::app() {
-        let v = if !wanted.is_empty() && available(&lang).iter().any(|x| x.0 == wanted) { wanted.as_str() } else { "" };
-        let _ = js::call(&a, "speak", &[text.into(), code.into(), v.into()]);
+        let _ = js::call(&a, "speak", &[text.into(), code.into(), "".into()]);
         return;
     }
     if let Some(d) = native::desk().filter(|d| js::get(d, "os").as_string().as_deref() == Some("linux")) {
@@ -227,7 +220,7 @@ fn device(text: &str) {
     let Ok(u) = js_sys::Reflect::construct(&make, &js_sys::Array::of1(&text.into())) else { return };
     js::set(&u, "lang", code);
     let l = voices();
-    if let Some(v) = l.iter().find(|x| x.0 == wanted).or_else(|| l.iter().find(|x| x.1.to_lowercase().starts_with(&lang))) {
+    if let Some(v) = l.iter().find(|x| x.1.to_lowercase().starts_with(lang)) {
         js::set(&u, "voice", v.2.clone());
     }
     js::set(&u, "rate", 1.02);
@@ -242,12 +235,15 @@ pub enum Call {
     Leg(i64),
     /// ... and with it this set of the match
     Set(i64),
-    /// the checkout that ends the match
+    /// the end of the match
     Match,
+    Draw,
 }
+/// The clip and, for the voice of the device, its words
 pub fn call(c: Call) {
-    let tr = nd_core::i18n::is_tr();
-    let won = |n: i64, what: &str| {
+    let tr = language() == "tr";
+    let l = |t: &'static str, e: &'static str| (if tr { t } else { e }).to_string();
+    let part = |n: i64, what: &str| {
         let th = match (n % 10, n % 100) {
             (_, 11..=13) => "th",
             (1, _) => "st",
@@ -255,28 +251,29 @@ pub fn call(c: Call) {
             (3, _) => "rd",
             _ => "th",
         };
-        if tr { "Oyun bitti!".to_string() } else { format!("Game shot, and the {n}{th} {what}!") }
+        let id = format!("{what}-{n}");
+        (id, if tr { format!("{n}. {what} bitti!") } else { format!("Game shot, and the {n}{th} {what}!") })
     };
-    let l = |t: &'static str, e: &'static str| if tr { t } else { e };
-    match c {
-        Call::Leg(n) if n <= LEGS => say(&[&format!("leg-{n}")], false, &won(n, "leg")),
-        Call::Set(n) if n <= SETS => say(&[&format!("set-{n}")], false, &won(n, "set")),
-        Call::Leg(_) | Call::Set(_) => say(&["game-shot"], false, l("Oyun bitti!", "Game shot!")),
-        Call::Match => say(&["match"], false, l("Oyun bitti!", "Game shot, and the match!")),
-        Call::Bust => say(&["no-score"], false, l("Bast", "No score")) /* as a referee calls it */,
-        Call::Score(n) if level() == "big" && n < 100 => {} // "big moments" only
-        Call::Score(0) => say(&["no-score"], false, l("Sayı yok", "No score")),
-        Call::Score(180) => say(&["180"], false, l("Yüz seksen!", "One hundred and eighty!")),
-        Call::Score(n) => say(&[&n.to_string()], false, &n.to_string()),
-    }
+    let (id, text) = match c {
+        Call::Leg(n) if n <= LEGS => part(n, "leg"),
+        Call::Set(n) if n <= SETS => part(n, "set"),
+        Call::Leg(_) | Call::Set(_) => ("game-shot".into(), l("Oyun bitti!", "Game shot!")),
+        Call::Match => ("match".into(), l("Oyun ve maç!", "Game shot, and the match!")),
+        Call::Draw => ("draw".into(), l("Berabere", "It's a draw")),
+        // a referee has no other word for a bust
+        Call::Bust => ("no-score".into(), l("Sayı yok", "No score")),
+        Call::Score(n) if level() == "big" && n < 100 => return, // "big moments" only
+        Call::Score(0) => ("no-score".into(), l("Sayı yok", "No score")),
+        Call::Score(180) => ("180".into(), l("Yüz seksen!", "One hundred and eighty!")),
+        Call::Score(n) => (n.to_string(), n.to_string()),
+    };
+    say(vec![id], false, text);
 }
 pub fn call_require(rem: i64) {
     if level() == "all" {
-        let tr = nd_core::i18n::is_tr();
-        later(1200, move || say(&["require", &rem.to_string()], true, &if tr { format!("{rem} gerekiyor") } else { format!("You require {rem}") }));
+        later(1200, move || {
+            // Turkish says it in one breath: "81 kaldı"
+            if language() == "tr" { say(vec![format!("left-{rem}")], true, format!("{rem} kaldı")) } else { say(vec!["require".into(), rem.to_string()], true, format!("You require {rem}")) }
+        });
     }
-}
-/// The end of a game other than x01; the recordings know no names
-pub fn call_end(tie: bool, text: &str) {
-    say(&[if tie { "draw" } else { "match" }], false, text);
 }

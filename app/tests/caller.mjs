@@ -1,4 +1,4 @@
-// The recorded referee in a real browser: right clip, order, fallbacks and use without a network.
+// The recorded referees in a real browser: right clip, order, fallbacks and use without a network.
 // node tests/caller.mjs [part of a name]   — needs ./build.sh
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -20,7 +20,7 @@ async function open(settings = {}, o = {}, start = 501, rules = {}) {
   await c.addInitScript(() => {
     window.__said = []; window.__clips = []; const names = new WeakMap(), bufs = new Map();
     if (window.speechSynthesis) speechSynthesis.speak = (u) => __said.push(u.text);
-    const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a), m = String(a[0]).match(/caller\/en\/([\w-]+)\.mp3/); if (m) { const g = r.arrayBuffer.bind(r); r.arrayBuffer = async () => { const b = await g(); names.set(b, m[1]); return b; }; } return r; };
+    const f = window.fetch; window.fetch = async (...a) => { const r = await f(...a), m = String(a[0]).match(/caller\/(\w+)\/([\w-]+)\.mp3/); if (m) { const g = r.arrayBuffer.bind(r); r.arrayBuffer = async () => { const b = await g(); names.set(b, (m[1] === 'tr' ? 'tr/' : '') + m[2]); return b; }; } return r; };
     const d = AudioContext.prototype.decodeAudioData; AudioContext.prototype.decodeAudioData = function (b, ok, no) { const n = names.get(b); return d.call(this, b, (x) => { bufs.set(x, n); ok?.(x); }, no); };
     const s = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (t) { __clips.push({ id: bufs.get(this.buffer), at: t, len: this.buffer.duration, now: this.context.currentTime }); return s.call(this, t); };
     const e = AudioBufferSourceNode.prototype.stop; AudioBufferSourceNode.prototype.stop = function (...a) { const x = __clips.find((y) => y.id === bufs.get(this.buffer)); if (x) x.cut = true; return e.apply(this, a); };
@@ -65,16 +65,24 @@ const TESTS = {
     const p = await open(); missing = new Set(['caller/en/41.mp3']); await type(p, 41); await until('the voice', async () => (await said(p)).length); assert.deepEqual(await said(p), ['41']);
     slow = 4000; await type(p, 45); await until('the voice', async () => (await said(p)).length > 1); await p.waitForTimeout(2500); assert.deepEqual(await said(p), ['41', '45']); assert.deepEqual(await clips(p), []); slow = 0; missing = new Set();
   },
-  async 'the voice of the device when it is chosen, in Turkish, and nothing when it is off'() {
-    for (const [s, words] of [[{ callerVoice: 'device' }, ['26']], [{ lang: 'tr' }, ['26']], [{ caller: false }, []]]) { const p = await open(s); await type(p, 26); await p.waitForTimeout(500); assert.deepEqual(await said(p), words); assert.deepEqual(await clips(p), []); }
+  async 'the language of the referee is a setting of its own, and nothing is said when it is off'() {
+    for (const [set, id] of [[{ lang: 'tr' }, 'tr/26'], [{ lang: 'tr', callerLang: 'en' }, '26'], [{ lang: 'en', callerLang: 'tr' }, 'tr/26'], [{ callerVoice: 'device' }, '26']]) { const p = await open(set); await type(p, 26); assert.equal((await heard(p, 1))[0].id, id); assert.deepEqual(await said(p), []); }
+    const p = await open({ caller: false }); await type(p, 26); await p.waitForTimeout(500); assert.deepEqual(await clips(p), []); assert.deepEqual(await said(p), []);
   },
-  async 'settings: the referee is the first choice and is heard'() {
-    const p = await open(); await p.goto(url + '#/settings'); const s = p.locator('.setting select').first(); await s.waitFor(); if (process.env.SHOTS) { await s.scrollIntoViewIfNeeded(); await p.screenshot({ path: join(process.env.SHOTS, 'caller.png') }); }
-    assert.deepEqual((await s.locator('option').allInnerTexts()).slice(0, 2), ['Referee (recorded)', 'Device voice']); await s.click(); await s.selectOption('device'); await until('the voice', async () => (await said(p)).length); await s.selectOption(''); assert.equal((await heard(p, 1))[0].id, '180');
+  async 'Turkish: what is left in one clip, no score for a bust, the leg, and the voice of the device as fallback'() {
+    const p = await open({ callerLang: 'tr' }, {}, 301, { legsToWin: 2, legsN: 2 }); await type(p, 180); await heard(p, 1); await type(p, 180); const c = await heard(p, 3);
+    assert.deepEqual(c.map((x) => x.id), ['tr/180', 'tr/180', 'tr/left-121']); assert.ok(c[2].at >= c[1].now + c[1].len - .05);
+    const q = await open({ callerLang: 'tr', callerLevel: 'big' }, {}, 40, { legsToWin: 2, legsN: 2 }); await type(q, 60); await heard(q, 1); await type(q, 40); const ok = q.locator('.dialog .actions .filled').first(); await ok.waitFor(); await ok.click();
+    assert.deepEqual((await heard(q, 2)).map((x) => x.id), ['tr/no-score', 'tr/leg-1']);
+    const r = await open({ callerLang: 'tr' }); missing = new Set(['caller/tr/0.mp3', 'caller/tr/no-score.mp3']); await type(r, 0); await until('the voice', async () => (await said(r)).length); assert.deepEqual(await said(r), ['Sayı yok']);
+  },
+  async 'settings: Turkish or English, heard at once, the page keeps its language'() {
+    const p = await open(); await p.goto(url + '#/settings'); const row = p.locator('.setting', { hasText: 'Referee' }), pick = (t) => row.locator('.seg', { hasText: t }).click(); await row.waitFor(); if (process.env.SHOTS) { await row.scrollIntoViewIfNeeded(); await p.screenshot({ path: join(process.env.SHOTS, 'caller.png') }); }
+    assert.deepEqual((await row.locator('.seg').allInnerTexts()).map((x) => x.replace(/check|\s/g, '')), ['Turkish', 'English']); await pick('Turkish'); assert.equal((await heard(p, 1))[0].id, 'tr/180'); await pick('English'); assert.equal((await heard(p, 2))[1].id, '180'); assert.ok(await p.locator('text=Score caller').count());
   },
   async 'without a network after the first game'() {
-    slowWorker = 6000; /* later than the first game */ const p = await open({}, { serviceWorkers: 'allow' }); await until('all clips kept', () => p.evaluate(async () => (await caches.keys()).includes('nd-caller') && (await (await caches.open('nd-caller')).keys()).length === 213), 40000);
-    await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.keypad'); await type(p, 137); assert.equal((await heard(p, 1))[0].id, '137'); assert.deepEqual(await said(p), []);
+    slowWorker = 6000; /* later than the first game */ const p = await open({ callerLang: 'tr' }, { serviceWorkers: 'allow' }); await until('all clips kept', () => p.evaluate(async () => (await caches.keys()).includes('nd-caller') && (await (await caches.open('nd-caller')).keys()).length === 379), 50000);
+    await p.context().setOffline(true); await p.reload(); await p.waitForSelector('.keypad'); await type(p, 137); assert.equal((await heard(p, 1))[0].id, 'tr/137'); assert.deepEqual(await said(p), []);
   },
 };
 let bad = 0; for (const [name, f] of Object.entries(TESTS).filter(([k]) => !process.argv[2] || k.includes(process.argv[2]))) { missing = new Set(); slow = slowWorker = 0; try { await f(); say(name); } catch (e) { bad++; console.log('✗', name, '\n  ', String(e.message).slice(0, 700)); } }

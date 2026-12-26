@@ -377,7 +377,7 @@ fn after_push(a: &J, ns: Option<State>) {
         "match" => {
             confetti();
             if a["type"].s() != "x01" {
-                voice::call_end(ns.tie(), &if ns.tie() { t("result.draw").into() } else { tv("game.matchWon", &[("name", &name())]) });
+                voice::call(if ns.tie() { voice::Call::Draw } else { voice::Call::Match });
             }
         }
         _ => {

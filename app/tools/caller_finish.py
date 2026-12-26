@@ -14,6 +14,7 @@ LEVEL = {'game-shot': 4200, 'match': 4300, 'no-score': 3000, 'bust': 3200, 'draw
 def level(name):
     """The higher the score, the louder"""
     if name in LEVEL: return LEVEL[name]
+    if name.startswith('left-'): return 3100
     if name[:4] in ('leg-', 'set-'): return LEVEL['game-shot']
     n = int(name)
     return 3000 + n * 2.5 if n < 100 else 3900 + (n - 100) * 7.5
@@ -65,7 +66,7 @@ def finish(src, dst):
     y = hall(clean(read(src), level(src.stem)))
     if src.stem == 'require':  # a number follows at once
         y = y[:-int(.3 * SR)]; f = SR // 10; y[-f:] *= np.linspace(1, 0, f)[:, None]
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ac', '2', '-ar', str(SR), '-i', '-', '-b:a', '80k', '-map_metadata', '-1', dst / src.name], input=y.astype(np.int16).tobytes(), check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ac', '2', '-ar', str(SR), '-i', '-', '-b:a', '64k' if src.stem.startswith('left-') else '80k', '-map_metadata', '-1', dst / src.name], input=y.astype(np.int16).tobytes(), check=True)
     return len(y) / SR
 
 
