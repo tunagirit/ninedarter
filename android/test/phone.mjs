@@ -54,10 +54,12 @@ sh('settings put system accelerometer_rotation 0'); sh('settings put system user
 check('turning keeps the match', (await ev('return location.hash')) === '#/game');
 
 // signing in with Google: other sites open in the browser, which brings a code back
-await ev(`window.BACK=0;addEventListener('nd-native',e=>{if(e.detail.type==='signin')window.BACK++});setTimeout(()=>location.assign('https://example.com/'),300);return 1`);
+await ev(`localStorage.setItem('ninedarter-google-code-verifier','"test"');window.BACK=0;addEventListener('nd-native',e=>{if(e.detail.type==='signin')window.BACK++});setTimeout(()=>location.assign('https://example.com/'),300);return 1`);
 check('another site opens in the browser', await until(() => front() && !front().startsWith(PKG + '/'), 15), front());
 sh(`am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "com.renstek.ninedarter://signin?code=test-code-1"`);
-check('the browser hands the sign-in code over', await until(() => ev('return window.BACK===1&&NDApp.signIn()===null'), 10) && front().startsWith(PKG + '/'), front());
+check('the browser hands the sign-in code over', await until(() => ev('return window.BACK===1'), 10) && front().startsWith(PKG + '/'), `${await ev('return window.BACK')} ${front()}`);
+check('the page asks the server with it', await until(() => ev(`return performance.getEntriesByType('resource').some(e=>e.name.includes('/auth/v1/token?grant_type=pkce'))`), 20));
+const rest = await ev(`return [NDApp.signIn()??'none',!!JSON.parse(localStorage['ninedarter:v1']).account,Object.keys(localStorage).filter(k=>k.startsWith('ninedarter-google')).length].join()`); check('once, and a wrong code signs nobody in', rest === 'none,false,0', rest);
 
 // update: settings page -> download -> allow -> install
 const apk = fs.readFileSync('srv/ninedarter.apk'), sha = createHash('sha256').update(apk).digest('hex');
