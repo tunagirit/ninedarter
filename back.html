@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex" />
+  <title>ninedarter</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; box-sizing: border-box; font: 18px/1.4 system-ui, sans-serif; text-align: center; background: #f1f1f6; color: #1c1b1f; }
+    a { background: #c2410c; color: #fff; text-decoration: none; padding: 14px 32px; border-radius: 28px; font-weight: 600; }
+    p { margin: 0; max-width: 24em; }
+    @media (prefers-color-scheme: dark) { body { background: #1a1816; color: #ece6e2; } }
+  </style>
+</head>
+<body>
+  <!-- After signing in with Google in the browser: hands the one-time code to the Android app or, with ?port=, to the desktop app.
+       The code is worth nothing without the secret that only the app which asked for it has (PKCE). -->
+  <img src="icons/icon.svg" width="96" height="96" alt="" />
+  <p id="say"></p>
+  <a id="go"></a>
+  <script>
+    (function () {
+      var q = new URLSearchParams(location.search), tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0;
+      var code = q.get('code') || '', port = q.get('port'), ok = /^[\w-]{8,200}$/.test(code);
+      var to = port === null ? 'com.renstek.ninedarter://signin' : /^\d{4,5}$/.test(port) && +port > 1023 && +port < 65536 ? 'http://127.0.0.1:' + port + '/' : './';
+      if (to !== './') to += ok ? '?code=' + code : '?error=1';
+      document.documentElement.lang = tr ? 'tr' : 'en';
+      document.getElementById('say').textContent = ok ? (tr ? 'ninedarter açılıyor. Açılmazsa düğmeye bas.' : 'Opening ninedarter. If nothing happens, press the button.') : (tr ? 'Google ile giriş tamamlanmadı.' : 'Signing in with Google was not completed.');
+      var a = document.getElementById('go'); a.textContent = tr ? 'ninedarter\'a dön' : 'Back to ninedarter'; a.href = to;
+      try { history.replaceState(null, '', location.pathname); } catch (e) {} // the code does not stay in the history
+      if (to !== './') location.replace(to);
+    })();
+  </script>
+</body>
+</html>

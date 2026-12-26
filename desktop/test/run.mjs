@@ -35,7 +35,7 @@ let seen = 0, bad = 0, ends = false;
 for (let i = 0; i < 480 && !ends; i++) {
   await wait(500); if (!fs.existsSync(rep)) continue;
   const l = fs.readFileSync(rep, 'utf8').split('\n').slice(0, -1);
-  for (; seen < l.length; seen++) { console.log(`${kind}: ${l[seen]}`); if (l[seen].startsWith('FAIL')) bad++; if (l[seen].startsWith('shot ')) shot(l[seen].slice(5)); if (l[seen] === 'end') ends = true; }
+  for (; seen < l.length; seen++) { console.log(`${kind}: ${l[seen]}`); if (l[seen].startsWith('FAIL')) bad++; if (l[seen].startsWith('code ')) { const at = `http://127.0.0.1:${+l[seen].slice(5)}/`; const [a, b] = [await fetch(at + 'favicon.ico'), await fetch(at + '?code=test-code-1')].map((r) => r.status); console.log(`${kind}: note hand-over ${a} ${b}`); if (a !== 404 || b !== 200) bad++; } if (l[seen].startsWith('shot ')) shot(l[seen].slice(5)); if (l[seen] === 'end') ends = true; }
 }
 if (!ends) { shot('stuck'); console.log(`${kind}: FAIL no end`); bad++; }
 const v = installed(); console.log(`${kind}: ${same(v) ? 'ok  ' : 'FAIL'} installed file is new ${v}`); if (!same(v)) bad++;

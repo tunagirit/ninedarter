@@ -2,7 +2,16 @@
 #![windows_subsystem = "windows"]
 
 use serde_json::{json, Value};
-use std::{cell::RefCell, sync::Mutex};
+use std::{
+    cell::RefCell,
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
+    sync::{
+        atomic::{AtomicU64, Ordering::SeqCst},
+        Mutex,
+    },
+    time::{Duration, Instant},
+};
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -98,6 +107,57 @@ fn open(app: AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(text)
 }
 
+/// The one-time code in the browser's request; "-" when it came back without one. None: some other request.
+fn code_of(request: &str) -> Option<String> {
+    let q = request.strip_prefix("GET /?")?.split(' ').next()?;
+    let code = q.split('&').find_map(|p| p.strip_prefix("code="));
+    let ok = |c: &&str| (8..=200).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    Some(code.filter(ok).unwrap_or("-").into())
+}
+fn answer(mut s: TcpStream) -> Option<String> {
+    s.set_nonblocking(false).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(3))).ok()?;
+    let (mut got, mut part) = (vec![], [0; 2048]);
+    while got.len() < 16384 && !got.windows(4).any(|w| w == b"\r\n\r\n") {
+        match s.read(&mut part) {
+            Ok(n) if n > 0 => got.extend_from_slice(&part[..n]),
+            _ => break,
+        }
+    }
+    let code = code_of(&String::from_utf8_lossy(&got));
+    let page = "<!doctype html><meta charset=utf-8><title>ninedarter</title><body style='font:18px system-ui;text-align:center;padding:30vh 24px'><p>ninedarter'a dönebilirsin, bu sekmeyi kapat.<p>You can go back to ninedarter and close this tab.";
+    let head = if code.is_some() { "200 OK" } else { "404 Not Found" };
+    let _ = write!(s, "HTTP/1.1 {head}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{page}", page.len());
+    code
+}
+/// Signing in with Google happens in the browser. It brings a one-time code to this computer's own address (back.html);
+/// only the page that asked for it can use it. Waits ten minutes, or until the player starts again.
+#[tauri::command]
+fn google_port(app: AppHandle) -> Result<u16, String> {
+    static TURN: AtomicU64 = AtomicU64::new(0);
+    let l = TcpListener::bind(("127.0.0.1", 0)).map_err(text)?;
+    l.set_nonblocking(true).map_err(text)?;
+    let port = l.local_addr().map_err(text)?.port();
+    let (turn, end) = (TURN.fetch_add(1, SeqCst) + 1, Instant::now() + Duration::from_secs(600));
+    std::thread::spawn(move || {
+        while Instant::now() < end && TURN.load(SeqCst) == turn {
+            let Ok((s, _)) = l.accept() else {
+                std::thread::sleep(Duration::from_millis(200));
+                continue;
+            };
+            if let Some(code) = answer(s) {
+                tell(&app, json!({ "type": "signin", "code": code }));
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.unminimize();
+                    let _ = w.set_focus();
+                }
+                return;
+            }
+        }
+    });
+    Ok(port)
+}
+
 thread_local!(static AWAKE: RefCell<Option<keepawake::KeepAwake>> = const { RefCell::new(None) });
 
 /// Keeps the screen on during a match. Not async: Windows ties this to the thread, and commands like this one run on the main thread.
@@ -164,9 +224,9 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(Found::default());
     #[cfg(not(feature = "selftest"))]
-    let b = b.invoke_handler(tauri::generate_handler![update_check, update_install, save, open, keep_awake, speak]);
+    let b = b.invoke_handler(tauri::generate_handler![update_check, update_install, save, open, google_port, keep_awake, speak]);
     #[cfg(feature = "selftest")]
-    let b = b.invoke_handler(tauri::generate_handler![update_check, update_install, save, open, keep_awake, speak, report]);
+    let b = b.invoke_handler(tauri::generate_handler![update_check, update_install, save, open, google_port, keep_awake, speak, report]);
     b.setup(|app| {
         let about = json!({ "version": shown(&app.package_info().version.to_string()), "os": std::env::consts::OS });
         #[allow(unused_mut)]

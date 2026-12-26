@@ -53,6 +53,12 @@ await ev.close(); check('screen stays on in a match', /KEEP_SCREEN_ON/.test(flag
 sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); await wait(2500); shot('4-landscape'); sh('settings put system user_rotation 0'); await wait(1500);
 check('turning keeps the match', (await ev('return location.hash')) === '#/game');
 
+// signing in with Google: other sites open in the browser, which brings a code back
+await ev(`window.BACK=0;addEventListener('nd-native',e=>{if(e.detail.type==='signin')window.BACK++});setTimeout(()=>location.assign('https://example.com/'),300);return 1`);
+check('another site opens in the browser', await until(() => front() && !front().startsWith(PKG + '/'), 15), front());
+sh(`am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d "com.renstek.ninedarter://signin?code=test-code-1"`);
+check('the browser hands the sign-in code over', await until(() => ev('return window.BACK===1&&NDApp.signIn()===null'), 10) && front().startsWith(PKG + '/'), front());
+
 // update: settings page -> download -> allow -> install
 const apk = fs.readFileSync('srv/ninedarter.apk'), sha = createHash('sha256').update(apk).digest('hex');
 const rel = (v, s) => `window.fetch0||=window.fetch;window.fetch=(u,o)=>String(u).includes('releases/latest')?Promise.resolve(new Response(JSON.stringify({tag_name:'v${v}',assets:[{name:'ninedarter.apk',size:${apk.length},digest:'sha256:${s}',browser_download_url:'http://10.0.2.2:8000/ninedarter.apk'}]}))):fetch0(u,o);location.hash='#/';await new Promise(r=>setTimeout(r,600));location.hash='#/settings';await new Promise(r=>setTimeout(r,1500));${card}`;

@@ -155,6 +155,9 @@ struct Hand {
     started: Cell<bool>,
     drag: Cell<Option<usize>>,
     last: Cell<P>,
+    /// size of the picture when it was looked at last: a phone that is turned swaps it
+    dim: Cell<Option<P>>,
+    turns: Cell<u32>,
     /// scale and offset of the picture on the canvas, size of the picture
     place: Cell<Option<(f64, P, P)>>,
 }
@@ -168,6 +171,10 @@ struct Wizard {
     found: Sig<Option<f64>>,
     torch: Sig<bool>,
     zoom: Sig<f64>,
+    /// the camera is on, but its picture is black
+    dark: Sig<bool>,
+    /// the board is only a few pixels: rings get mixed up
+    small: Sig<bool>,
     hold: Sig<i32>,
     h: &'static Hand,
     close: Close<()>,
@@ -192,6 +199,8 @@ impl Wizard {
             self.lose();
             self.h.zoomed.set(false);
             self.h.shown.set(None);
+            self.h.dim.set(None);
+            self.dark.set(false);
             match cam::open_camera(&id).await {
                 Ok(Some(i)) => {
                     self.zoom.set(i.zoom.value);
@@ -284,17 +293,41 @@ impl Wizard {
     /// Hands-free: look for the board, wait until the phone is let go and stands still, start. Any movement starts the wait again.
     fn look(&self) {
         let h = self.h;
-        if self.step.get() != Step::Aim || self.info.with(Option::is_none) || h.started.get() {
+        if self.step.get() == Step::Intro || self.info.with(Option::is_none) || h.started.get() || self.busy.get() {
             return;
         }
-        let (Some((img, from)), Some(dim)) = (cam::grab_middle(self.enlarged()), video_size()) else { return };
+        if cam::camera_gone() {
+            // say it and offer to open it again, instead of a picture that stands still
+            cam::stop_camera();
+            self.lose();
+            self.info.set(None);
+            self.err.set(Some("cam.errNoPic"));
+            return self.step.set(Step::Intro);
+        }
+        let Some(dim) = video_size() else { return };
+        if h.dim.replace(Some(dim)).is_some_and(|d| d != dim) {
+            self.lose(); // the phone was turned: the points belong to the old picture
+            if self.step.get() == Step::Fit {
+                self.manual();
+            }
+        }
+        if self.step.get() != Step::Aim {
+            return;
+        }
+        // a board far away is only a few pixels in the search: every other look goes closer to the middle
+        let near = if h.pts.get().is_none() && h.turns.replace(h.turns.get() + 1) % 2 == 1 { 2.0 } else { 1.0 };
+        let Some((img, from)) = cam::grab_middle(self.enlarged() * near) else { return };
+        if near == 1.0 {
+            self.dark.set(cam::black(&img));
+        }
         let im = img.image();
         let part = (f64::from(img.w), f64::from(img.h));
         let old = h.pts.get().map(|p| p.map(|q| (q.0 - from.0, q.1 - from.1)));
         let r = old.map(|p| snap_corners(&im, &p, &[4.0, 2.0, 1.0, 0.4])).filter(|r| r.score >= f64::max(0.5, h.score.get() * 0.88));
         let r = r.or_else(|| find_board(&im).filter(|f| f.score > 0.5 && valid(&f.pts, part)).map(|f| snap_corners(&im, &f.pts, &STEPS)));
         let Some(r) = r.filter(|r| valid(&r.pts, part)) else { return self.lose() };
-        let still = old.is_some_and(|p| fit_shift(&p, &r.pts) < 1.6);
+        // a small board: one pixel is more than the usual 1.6 mm
+        let still = old.is_some_and(|p| fit_shift(&p, &r.pts) < f64::max(1.6, 170.0 / (far(r.pts[0], r.pts[2]) / 2.0)));
         let pts = r.pts.map(|q| (q.0 + from.0, q.1 + from.1)); // in the complete picture, as the scoring needs them
         let Some(m) = from_corners(&pts) else { return self.lose() };
         h.score.set(r.score);
@@ -304,6 +337,7 @@ impl Wizard {
             h.hits.set(0);
             h.pts.set(None);
         }
+        self.small.set(far(pts[0], pts[2]) < 200.0);
         self.found.set(Some(camera_pose(&m, dim.0 as usize, dim.1 as usize).angle));
         self.hold.set(h.hits.get());
         if h.hits.get() >= STEADY {
@@ -314,18 +348,23 @@ impl Wizard {
         if self.h.started.get() {
             return;
         }
-        let (Some(p), Some(dim)) = (self.h.pts.get(), video_size()) else { return snack(t("cam.badFit")) };
+        let Some(dim) = video_size() else { return snack(t("cam.errNoPic")) };
+        let Some(p) = self.h.pts.get() else { return snack(t("cam.badFit")) };
         if !valid(&p, dim) {
             return snack(t("cam.badFit"));
         }
         self.h.started.set(true);
         haptic(40);
-        snack(t("cam.started"));
+        // the hint of the setup is gone as soon as it starts: say it once more when most darts would be missed
+        match self.found.get().filter(|a| *a < 15.0) {
+            Some(a) => snack(tv("cam.angleFlat", &[("n", &a.round())])),
+            None => snack(t("cam.started")),
+        }
         cam::start_scoring(p, dim.0 as u32, dim.1 as u32, &self.info.get().map(|i| i.id).unwrap_or_default());
         self.close.with(());
     }
     fn manual(&self) {
-        let (h, Some((w, ht))) = (self.h, video_size()) else { return };
+        let (h, Some((w, ht))) = (self.h, video_size()) else { return snack(t("cam.errNoPic")) };
         if let Some(p) = h.pts.get() {
             let m = (p.iter().map(|q| q.0).sum::<f64>() / 4.0, p.iter().map(|q| q.1).sum::<f64>() / 4.0);
             h.focus.set(Some((m, p.iter().map(|q| far(*q, m)).fold(0.0, f64::max))));
@@ -453,7 +492,7 @@ impl Wizard {
 fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
     let seen = state::setting("camSeen").yes(); // the explanation is only needed once: next time the camera opens at once
     let w = Wizard {
-        step: c.sig(if seen { Step::Aim } else { Step::Intro }), info: c.sig(None), err: c.sig(None), busy: c.sig(false), found: c.sig(None), torch: c.sig(false), zoom: c.sig(1.0), hold: c.sig(0),
+        step: c.sig(if seen { Step::Aim } else { Step::Intro }), info: c.sig(None), err: c.sig(None), busy: c.sig(false), found: c.sig(None), torch: c.sig(false), zoom: c.sig(1.0), dark: c.sig(false), small: c.sig(false), hold: c.sig(0),
         h: Box::leak(Box::default()), close,
     };
     if seen {
@@ -484,6 +523,7 @@ fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
                 {btn_if(!busy, "filled m", "photo_camera", t(if busy { "cam.opening" } else { "cam.open" }), move || w.open(String::new()))}
             </div> };
         }
+        let (dark, small) = (w.dark.get(), w.small.get());
         let (fitting, info, found, hold, torch) = (w.step.get() == Step::Fit, w.info.get(), w.found.get(), w.hold.get(), w.torch.get());
         let down = with!(canvas, glass; move |e: PointerEvent| if let Some(c) = canvas.cast::<HtmlCanvasElement>() {
             if w.down(at_pointer(&c, &e).0) {
@@ -527,7 +567,7 @@ fn wizard(c: Cx, close: Close<()>) -> impl Fn() -> Html + 'static {
             <div class="cam-sheet">
                 if !fitting {
                     <div class="title-l">{t(if info.is_none() { "cam.opening" } else if found.is_none() { "cam.searchT" } else if hold > 1 { "cam.holdT" } else { "cam.foundT" })}</div>
-                    <div class={if good { "body-m muted" } else { "body-m cam-warn" }}>{match (found, tip) { (Some(a), Some(k)) if !good => tv(k, &[("n", &a.round())]), (Some(_), _) => t("cam.holdS").into(), _ => t("cam.searchS").into() }}</div>
+                    <div class={if good && !dark && !(small && found.is_some()) { "body-m muted" } else { "body-m cam-warn" }}>{match (found, tip) { _ if dark => t("cam.errNoPic").into(), (Some(a), _) if small && a >= 15.0 => t("cam.small").into(), (Some(a), Some(k)) if !good => tv(k, &[("n", &a.round())]), (Some(_), _) => t("cam.holdS").into(), _ => t("cam.searchS").into() }}</div>
                     <div class="cam-hold" role="progressbar" aria-valuemin="0" aria-valuemax={STEADY.to_string()} aria-valuenow={hold.to_string()}><i style={format!("transform:scaleX({})", f64::min(1.0, f64::from(hold) / f64::from(STEADY)))}></i></div>
                     {zoom}
                     <div class="actions">{btn("text", "touch_app", t("cam.manual"), move || w.manual())}{btn_if(found.is_some(), "tonal", "play_arrow", t("cam.startNow"), move || w.begin())}</div>

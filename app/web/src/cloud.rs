@@ -2,9 +2,9 @@
 //! connection or an account. The Supabase library itself stays JavaScript (vendor/supabase.js) and is called by name. (js/cloud.js)
 use crate::js;
 use crate::native;
-use crate::ui::spawn;
+use crate::ui::{snack, spawn};
 use crate::view::*;
-use nd_core::{env, jo, json::J, numbers, remote, state};
+use nd_core::{env, i18n::t, jo, json::J, numbers, remote, state};
 use std::cell::{Cell, RefCell};
 use std::future::Future;
 use wasm_bindgen::{prelude::*, JsCast};
@@ -70,11 +70,13 @@ pub async fn sb() -> Res<JsValue> {
     Ok(r?)
 }
 async fn make_client() -> Result<JsValue, JsValue> {
+    client_with(jo! { "persistSession": true, "autoRefreshToken": true, "detectSessionInUrl": true, "flowType": "implicit", "storageKey": "ninedarter-auth" }).await
+}
+async fn client_with(auth: J) -> Result<JsValue, JsValue> {
     if !js::has(&js::global(), "supabase") {
         load_script("vendor/supabase.js").await?;
     }
-    let auth = js::from_j(&jo! { "persistSession": true, "autoRefreshToken": true, "detectSessionInUrl": true, "flowType": "implicit", "storageKey": "ninedarter-auth" });
-    js::call(&js::get(&js::global(), "supabase"), "createClient", &[server().into(), config("SUPABASE_ANON_KEY").into(), js::object(&[("auth", auth)])])
+    js::call(&js::get(&js::global(), "supabase"), "createClient", &[server().into(), config("SUPABASE_ANON_KEY").into(), js::object(&[("auth", js::from_j(&auth))])])
 }
 async fn load_script(src: &str) -> Result<(), JsValue> {
     let s: web_sys::HtmlScriptElement = js::element("script");
@@ -182,6 +184,7 @@ pub fn init() {
     if !enabled() {
         return;
     }
+    google_listen();
     let hash = js::hash();
     let from_mail = ["access_token=", "error_description=", "type=recovery"].iter().any(|k| hash.contains(k));
     spawn(async move {
@@ -244,7 +247,7 @@ async fn load_account(user: J) -> Res<()> {
     let prof = db("profiles").await?.c("select", &[COLS.into()]).eq("id", &id).c("maybeSingle", &[]).run().await.unwrap_or(J::Null);
     let mut acc = jo! {
         "uid": &user["id"], "email": &user["email"], "username": prof["username"].or_no(user["user_metadata"]["username"].or_no("player")),
-        "displayName": prof["display_name"].or_no(""), "avatar": photo(&prof["avatar_url"]), "country": prof["country"].or_no(())
+        "noPw": no_password(&user), "displayName": prof["display_name"].or_no(""), "avatar": photo(&prof["avatar_url"]), "country": prof["country"].or_no(())
     };
     let local = state::get()["profile"].clone();
     // a nationality picked before signing in is uploaded once
@@ -292,6 +295,9 @@ async fn load_account(user: J) -> Res<()> {
             let r = js::wait(js::call(&js::global(), "fetch", &[url.into()])).await?;
             upload_avatar(js::wait(js::call(&r, "blob", &[])).await?).await
         });
+    }
+    if js::storage().is_some_and(|s| s.get_item(ASKED).ok().flatten().is_some() && s.remove_item(ASKED).is_ok()) && *acc["username"].s() == *made_up(&id) {
+        set_cloud(jo! { "pickName": true });
     }
     purge_bad();
     spawn(sync_all());
@@ -342,6 +348,91 @@ pub async fn sign_up(email: &str, username: &str, password: &str, display: &str)
 }
 pub async fn sign_in(email: &str, password: &str) -> Res<()> {
     auth().await?.c("signInWithPassword", &[js::from_j(&jo! { "email": email, "password": password })]).raw().await.map(drop)
+}
+
+// ---------- Google ----------
+/// Set while a sign-in with Google is on its way: a new player then chooses a username.
+const ASKED: &str = "ninedarter:google";
+const SIDE: &str = "ninedarter-google";
+/// The username the server gives somebody who came without one
+fn made_up(id: &str) -> String {
+    format!("player_{}", id.get(..8).unwrap_or(id))
+}
+/// Came with Google and never had a password here
+fn no_password(user: &J) -> bool {
+    let l = user["app_metadata"]["providers"].a();
+    !l.is_empty() && !l.iter().any(|p| p.s() == "email")
+}
+/// Has the project owner switched Google on? The button only shows then.
+pub async fn google_on() -> bool {
+    let r = async {
+        let o = js::from_j(&jo! { "headers": jo! { "apikey": config("SUPABASE_ANON_KEY") } });
+        let r = js::wait(js::call(&js::global(), "fetch", &[format!("{}/auth/v1/settings", server()).into(), o])).await?;
+        js::wait(js::call(&r, "json", &[])).await
+    };
+    enabled() && r.await.is_ok_and(|j| js::path(&j, "external.google").as_bool() == Some(true))
+}
+/// The apps sign in through the browser (Google refuses to do it inside an app) and get a one-time code back.
+/// The secret that belongs to the code lies in this client's storage, so it is still there when Android closed the app meanwhile.
+async fn side_client() -> Res<Q> {
+    let c = client_with(jo! { "persistSession": true, "autoRefreshToken": false, "detectSessionInUrl": false, "flowType": "pkce", "storageKey": SIDE }).await?;
+    Ok(Q::of(js::get(&c, "auth")))
+}
+pub async fn google_start() -> Res<()> {
+    let back = native::google_back().await?;
+    if let Some(s) = js::storage() {
+        let _ = s.set_item(ASKED, "1");
+    }
+    let ask = jo! { "prompt": "select_account" };
+    let Some(back) = back else {
+        let o = jo! { "provider": "google", "options": jo! { "redirectTo": site(), "queryParams": ask } };
+        return auth().await?.c("signInWithOAuth", &[js::from_j(&o)]).raw().await.map(drop);
+    };
+    let o = jo! { "provider": "google", "options": jo! { "redirectTo": back, "skipBrowserRedirect": true, "queryParams": ask } };
+    let r = side_client().await?.c("signInWithOAuth", &[js::from_j(&o)]).raw().await?;
+    let url = js::path(&r, "data.url").as_string().ok_or("no address")?;
+    native::open_outside(&url);
+    Ok(())
+}
+async fn google_finish(code: &str) -> Res<()> {
+    let r = side_client().await?.c("exchangeCodeForSession", &[code.into()]).raw().await;
+    if let Some(s) = js::storage() {
+        for k in ["", "-code-verifier", "-user"] {
+            let _ = s.remove_item(&format!("{SIDE}{k}"));
+        }
+    }
+    let s = js::path(&r?, "data.session");
+    let o = js::object(&[("access_token", js::get(&s, "access_token")), ("refresh_token", js::get(&s, "refresh_token"))]);
+    auth().await?.c("setSession", &[o]).raw().await.map(drop)
+}
+/// The browser hands the code to the app, which tells the page.
+fn google_listen() {
+    if !native::in_app() {
+        return;
+    }
+    let take = |code: String| {
+        spawn(async move {
+            let r = if code == "-" { Err(Fail::from("google-stopped")) } else { google_finish(&code).await };
+            match r {
+                Ok(()) => {
+                    snack(t("auth.signedIn"));
+                    js::go("#/profile");
+                }
+                Err(e) => snack(t(match err_key(&e) { "auth.err.network" => "auth.err.network", _ => "auth.err.google" })),
+            }
+        });
+    };
+    listen_always(&js::window(), "nd-native", move |e| {
+        let d = native::detail(&e);
+        if d["type"].s() == "signin" {
+            if let Some(c) = d["code"].is_str().then(|| d["code"].text()).or_else(native::google_code) {
+                take(c);
+            }
+        }
+    });
+    if let Some(c) = native::google_code() {
+        take(c); // the app was started again by the browser
+    }
 }
 pub async fn sign_out() -> Res<()> {
     let client = auth().await?;
@@ -463,8 +554,14 @@ async fn remove_photos(id: &str, keep: Option<&str>) -> Res<()> {
     Ok(())
 }
 /// Delete the account and everything on the server (photos, friends, messages, matches).
+/// `current`: the password, or the username when the account has none (Google)
 pub async fn delete_account(current: &str) -> Res<()> {
-    verify_password(current).await?;
+    let acc = state::get()["account"].clone();
+    if acc["noPw"].no() {
+        verify_password(current).await?;
+    } else if current.trim().trim_start_matches('@').to_lowercase() != acc["username"].s().to_lowercase() {
+        return Err("wrong-name".into());
+    }
     if let Some(id) = uid() {
         let _ = remove_photos(&id, None).await;
     }
@@ -710,6 +807,7 @@ pub fn err_key(e: &Fail) -> &'static str {
     match () {
         _ if has("username-format") => "auth.err.usernameFormat",
         _ if has("username-taken") => "auth.err.usernameTaken",
+        _ if has("wrong-name") => "auth.err.wrongName",
         _ if has("wrong-password") => "auth.err.wrongPassword",
         _ if has("invalid login") => "auth.err.invalidLogin",
         _ if has("email not confirmed") => "auth.err.notConfirmed",

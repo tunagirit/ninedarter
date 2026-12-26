@@ -24,12 +24,32 @@ pub fn app_version() -> Option<String> {
         None => js::get(&desk()?, "version").as_string(),
     }
 }
+/// Where the browser hands over after signing in with Google; None: this page itself is the browser.
+pub async fn google_back() -> Result<Option<String>, JsValue> {
+    const BACK: &str = "https://tunagirit.github.io/ninedarter/back.html";
+    if app().is_some() {
+        return Ok(Some(BACK.into()));
+    }
+    let Some(d) = desk() else { return Ok(None) };
+    let port = js::wait(js::call(&d, "call", &["google_port".into()])).await?;
+    Ok(Some(format!("{BACK}?port={}", port.as_f64().unwrap_or(0.0))))
+}
+/// Android: the code that the browser brought, once. "-": it came back without one.
+pub fn google_code() -> Option<String> {
+    js::call(&app()?, "signIn", &[]).ok()?.as_string()
+}
+pub fn open_outside(url: &str) {
+    match desk() {
+        Some(d) => desk_do(&d, "open", &J::obj().with("url", url)),
+        None => drop(js::window().location().assign(url)), // Android opens other sites in the browser
+    }
+}
 /// Ask the desktop app to do something and forget about it.
 pub fn desk_do(d: &JsValue, command: &str, args: &J) {
     let p = js::call(d, "call", &[command.into(), js::from_j(args)]);
     crate::ui::spawn(async { drop(js::wait(p).await) });
 }
-/// Events from the app: { type: 'update' | 'voices' | 'saved' | 'saveFail', ... }
+/// Events from the app: { type: 'update' | 'voices' | 'saved' | 'saveFail' | 'signin', ... }
 pub fn detail(e: &web_sys::Event) -> J {
     js::to_j(&js::get(e, "detail"))
 }

@@ -17,6 +17,7 @@ window === top && addEventListener('load', async () => {
       check('server answers', (await fetch(of('SUPABASE_URL') + '/auth/v1/health', { headers: { apikey: of('SUPABASE_ANON_KEY') } })).status === 200);
       check('camera maths (Rust)', await until(() => window.ndCameraCheck() === 9, 10));
       check('only links are opened', await call('open', { url: 'file:///etc/passwd' }).then(() => false, () => true));
+      const back = new Promise((r) => addEventListener('nd-native', (e) => e.detail.type === 'signin' && r(e.detail.code))); await say(`code ${await call('google_port')}`); check('the browser hands the sign-in code over', await Promise.race([back, wait(15000)]) === 'test-code-1');
       await call('keep_awake', { on: true }).then(() => say('ok   screen can be kept on'), (e) => say('note keep awake: ' + e)); await call('keep_awake', { on: false });
       localStorage.setItem('test-keep', 'yes');
       location.hash = '#/play/x01'; await wait(1500); [...document.querySelectorAll('button')].filter((b) => /Başla|Start/.test(b.innerText)).pop()?.click();

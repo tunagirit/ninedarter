@@ -107,7 +107,8 @@ pub fn valid_corners(pts: &Pts, w: usize, h: usize) -> bool {
         sign = cr.signum();
         area += a.0 * b.1 - b.0 * a.1;
     }
-    sign > 0.0 && area.abs() / 2.0 > (w * h) as f64 * 0.015
+    // from the throwing line the board fills less than 1 % of a large picture: 2500 pixels are a radius of 35
+    sign > 0.0 && area.abs() / 2.0 > ((w * h) as f64 * 0.015).min(2500.0)
 }
 
 /// Where is the camera relative to the board? The focal length is solved from the perspective when possible.

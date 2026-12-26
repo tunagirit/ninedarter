@@ -258,8 +258,9 @@ async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
         let _ = b.append_child(&video); // iOS only keeps decoding a video that is part of the page
     }
     video.set_src_object(Some(&s));
-    let _ = js::wait(js::call(&video, "play", &[])).await;
-    for _ in 0..60 {
+    let start = js::call(&video, "play", &[]);
+    spawn(async move { drop(js::wait(start).await) }); // without a picture this never ends
+    for _ in 0..80 {
         if video.video_width() > 0 {
             break;
         }
@@ -267,6 +268,10 @@ async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
     }
     if my != SESSION.get() {
         return Ok(None);
+    }
+    if video.video_width() == 0 {
+        close_stream();
+        return Err(js::from_j(&jo! { "name": "NoPicture" }));
     }
     let track = first_track(&s).ok_or("no track")?;
     listen_always(&track, "ended", move |_| {
@@ -397,6 +402,7 @@ pub fn error_key(e: &JsValue) -> &'static str {
         Some("NotAllowedError" | "SecurityError") => "cam.errDenied",
         Some("NotFoundError" | "OverconstrainedError") => "cam.errNone",
         Some("NotReadableError") => "cam.errBusy",
+        Some("NoPicture") => "cam.errNoPic",
         _ => "cam.errOther",
     }
 }
@@ -427,6 +433,19 @@ fn cut(v: &HtmlVideoElement, paper: usize, [x, y, w, h]: [f64; 4]) -> Option<Fra
 /// One complete camera frame
 pub fn grab() -> Option<Frame> {
     grab_middle(1.0).map(|f| f.0)
+}
+/// Did the camera stop for good (unplugged, taken by the system)?
+pub fn camera_gone() -> bool {
+    cam_stream().as_ref().and_then(first_track).is_none_or(|t| js::get(&t, "readyState") == "ended")
+}
+/// A picture that is black all over: the cover is closed, or another program keeps the camera.
+pub fn black(f: &Frame) -> bool {
+    let (mut n, mut max) = (0u32, 0u8);
+    for p in f.data.chunks_exact(4).step_by(997) {
+        n += 1;
+        max = max.max(p[0]).max(p[1]).max(p[2]);
+    }
+    n > 0 && max < 16
 }
 /// The middle of the camera frame, `zoom` times smaller than all of it, and where it begins
 pub fn grab_middle(zoom: f64) -> Option<(Frame, (f64, f64))> {

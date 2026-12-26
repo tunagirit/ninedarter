@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
   private ValueCallback<Uri[]> picking;
   private PermissionRequest asking;
   private String saving;
+  private String code; // from the browser after signing in with Google
 
   @SuppressWarnings("deprecation")
   @Override protected void onCreate(Bundle state) {
@@ -83,6 +84,7 @@ public class MainActivity extends Activity {
     web.addJavascriptInterface(new Bridge(), "NDApp");
     web.setWebViewClient(new Client());
     web.setWebChromeClient(new Chrome());
+    if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) signedIn(getIntent());
     if (state == null || web.restoreState(state) == null) web.loadUrl("https://" + HOST + BASE);
 
     tts = new TextToSpeech(getApplicationContext(), (r) -> { ttsOk = r == TextToSpeech.SUCCESS; send("voices", null); });
@@ -153,6 +155,16 @@ public class MainActivity extends Activity {
     }
   }
 
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); signedIn(i); }
+  /** The browser brings a one-time code; only the page that asked for it can use it. */
+  private void signedIn(Intent i) {
+    Uri u = i == null ? null : i.getData();
+    if (u == null || !u.isHierarchical() || !"com.renstek.ninedarter".equals(u.getScheme())) return;
+    String c = u.getQueryParameter("code");
+    synchronized (this) { code = c != null && c.matches("[\\w-]{8,200}") ? c : "-"; }
+    send("signin", null);
+  }
+
   @Override protected void onResume() { super.onResume(); updater.resume(); }
   @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); if (web != null) web.saveState(b); }
@@ -169,6 +181,9 @@ public class MainActivity extends Activity {
   /** What the page can call as window.NDApp. */
   private class Bridge {
     @JavascriptInterface public String version() { return Updater.version(MainActivity.this); }
+
+    /** The code from the browser, once; "-" when it came back without one. */
+    @JavascriptInterface public String signIn() { synchronized (MainActivity.this) { String c = code; code = null; return c; } }
 
     @JavascriptInterface public void keepAwake(boolean on) {
       runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
