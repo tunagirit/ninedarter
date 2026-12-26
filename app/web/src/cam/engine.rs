@@ -227,7 +227,7 @@ async fn open_stream(device: &str) -> Result<Option<Opened>, JsValue> {
         v
     });
     eng(|e| {
-        e.stream = Some(s.clone());
+        e.stream = Some(Clone::clone(&s)); // s.clone() would be the function of the browser: a second camera stream
         e.video = Some(video.clone());
     });
     if let Some(b) = js::document().body() {

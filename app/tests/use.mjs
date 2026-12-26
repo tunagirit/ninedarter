@@ -87,6 +87,35 @@ const PARTS = {
     await shot(p, 'cam-end'); console.log('   after the finish:', p.url().split('#')[1], (await text(p)).slice(0, 160)); assert.deepEqual(p.errors, []); say('camera: 301 played by the camera: hand, light, bust and finish');
     await p.context().close();
   },
+  /** The zoom slider: a camera that cannot zoom, one of a phone, one of a computer, and an engine whose range is an object that JSON writes as {} */
+  async zoom() {
+    const KINDS = { none: [null, '1 4 1'], phone: [{ min: 1, max: 8, step: 0.1 }, '1 5 1'], computer: [{ min: 100, max: 400, step: 1 }, '100 400 100'], object: [{ min: 1, max: 8, step: 0.1, hidden: true }, '1 5 1'] };
+    await Promise.all(Object.entries(KINDS).map(async ([kind, [range, want]]) => {
+      const p = await phone(); await p.addInitScript((range) => {
+        window.__zoom = []; const gum = navigator.mediaDevices.getUserMedia; class Range { get min() { return range.min; } get max() { return range.max; } get step() { return range.step; } }
+        navigator.mediaDevices.getUserMedia = async (o) => { const m = await gum(o), t = window.__track = m.getVideoTracks()[0], caps = t.getCapabilities.bind(t); t.getCapabilities = () => ({ ...caps(), ...(range ? { zoom: range.hidden ? new Range() : range } : {}) }); t.applyConstraints = async (c) => { window.__zoom.push(c.advanced[0].zoom); }; return m; };
+      }, range);
+      await p.goto(url + '#/play/x01'); await p.reload(); await tap(p, '.start-bar .btn'); await until('the game', async () => (await saved(p)).active);
+      // a board far away, a bit beside the middle
+      const cam = camera({ pos: [500, -170, 1500], at: [40, -30, 0], w: 1280, h: 720 }), show = (darts) => p.evaluate((b) => window.__show(b), Buffer.from(render(cam, darts, { ss: 1, noise: 4, seed: 3 + darts.length, shadow: [-0.3, -0.35, 0] }).data).toString('base64'));
+      if (kind !== 'none') await p.evaluate(() => window.__show(btoa('\0'.repeat(1280 * 720 * 4)))); else await show([]);
+      await tap(p, '.btn:has-text("photo_camera")'); await p.waitForTimeout(300); if (await p.locator('.cam-where .list-item').count()) await tap(p, '.cam-where .list-item'); await tap(p, '.dialog .btn.filled, .scrim .btn.filled');
+      const bar = p.locator('.cam-zoom input'); await bar.waitFor(); assert(await bar.isVisible()); assert.equal(await bar.evaluate((e) => [e.min, e.max, e.value].join(' ')), want, kind);
+      const slide = (v) => bar.evaluate((e, v) => { e.value = v; e.dispatchEvent(new InputEvent('input', { bubbles: true })); }, v);
+      const to = kind === 'computer' ? 250 : 2; await slide(to); await p.waitForTimeout(400); assert.equal(+(await bar.inputValue()), to); assert.deepEqual(await p.evaluate(() => window.__zoom), range ? [to] : []);
+      if (kind === 'none') { // the app enlarges: the board is found in the enlarged part, the darts are counted in the complete picture
+        await until('the board is found', async () => /play_arrow/.test(await text(p)), 25000); await shot(p, 'zoom-soft'); await p.locator('.btn:has-text("play_arrow")').first().tap();
+        await until('ready', async () => !/hourglass/.test(await p.locator('.cam-status').innerText()), 20000); await p.waitForTimeout(800);
+        const at = (a, r) => ({ x: Math.sin(a) * r, y: Math.cos(a) * r, tilt: [0.03, 0.13] }), darts = [at(0.05, 135), at(1.57, 135), at(3.14, 135)]; // 20, 6, 3
+        for (let i = 1; i <= 3; i++) { await show(darts.slice(0, i)); await p.waitForTimeout(2200); }
+        await until('the visit is entered', async () => (await saved(p)).active.actions.length, 15000); assert.deepEqual((await saved(p)).active.actions[0].darts?.map((d) => d.n), [20, 6, 3]);
+      }
+      // closing it really turns the camera off, not only a copy of it
+      assert.equal(await p.evaluate(() => window.__track.readyState), 'live'); if (kind === 'none') await p.evaluate(() => { location.hash = '#/'; }); else await tap(p, '.cam-top button');
+      await until('the camera is off', () => p.evaluate(() => window.__track.readyState === 'ended'), 6000);
+      assert.deepEqual(p.errors, []); await p.context().close(); say('zoom:', kind, want, '→', to);
+    }));
+  },
   /** Every other game to its end or for a while, against the texts on the page */
   async games() {
     await Promise.all(['cricket', 'atc', 'bobs27', 'checkout', 'c121', 'doubles', 'shanghai'].map(async (g) => {

@@ -142,10 +142,6 @@ function __wbg_get_imports() {
             const ret = arg0.cloneNode();
             return ret;
         }, arguments); },
-        __wbg_clone_b34c6580d5730845: function(arg0) {
-            const ret = arg0.clone();
-            return ret;
-        },
         __wbg_closest_99f74b376cf8bcbf: function() { return handleError(function (arg0, arg1, arg2) {
             const ret = arg0.closest(getStringFromWasm0(arg1, arg2));
             return isLikeNone(ret) ? 0 : addToExternrefTable0(ret);

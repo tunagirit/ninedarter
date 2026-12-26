@@ -355,7 +355,7 @@ pub async fn leave_dialog(a: J) {
 
 /// A running video
 fn play(s: &MediaStream) -> Html {
-    let s = s.clone();
+    let s: MediaStream = Clone::clone(s); // s.clone() would be the function of the browser: a second stream
     view(s.id(), move |c: Cx| {
         let r = NodeRef::default();
         let set = with!(r; move |s: Option<&MediaStream>| {
