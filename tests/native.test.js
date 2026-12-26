@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { newer, findUpdate } from '../js/native.js';
 
 test('sürüm karşılaştırma', () => {
-  for (const [a, b] of [['1.2.9', '1.2.8'], ['v1.2.10', '1.2.9'], ['1.2.5a', '1.2.5'], ['1.2.6', '1.2.5a'], ['2.0.0', '1.9.9']]) { assert.ok(newer(a, b)); assert.ok(!newer(b, a)); }
+  for (const [a, b] of [['1.2.9', '1.2.8'], ['v1.2.10', '1.2.9'], ['1.2.5a', '1.2.5'], ['1.2.6', '1.2.5a'], ['2.0.0', '1.9.9'], ['0.25.0', '1.3.4'], ['v0.1.0', '1.3.3a'], ['0.1.10', '0.1.9'], ['0.10.0', '0.9.9']]) { assert.ok(newer(a, b)); assert.ok(!newer(b, a)); }
   assert.ok(!newer('1.2.8', '1.2.8')); assert.ok(!newer('nightly', '1.2.8'));
 });
 test('güncelleme yalnız özeti bilinen yeni APK için bulunur', async () => {

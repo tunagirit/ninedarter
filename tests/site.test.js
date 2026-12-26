@@ -14,7 +14,7 @@ test('sürüm numarası her yerde aynı', () => {
   assert.ok(read('sw.js').includes(`'nd-rust-v${version}-`)); assert.ok(read('js/main.js').includes(`VERSION = '${version}'`)); assert.ok(read('app/page/sw.js').includes(`'nd-v${version}'`));
   assert.ok(fs.readFileSync(at('ninedarter_bg.wasm')).includes(version));
 });
-test('sürüm numarasının her parçası tek haneli (1.2.9 sonrası 1.3.0)', () => { assert.match(version, /^\d\.\d\.\d[a-z]?$/); });
+test('sürüm numarası harfsiz üç sayı (CLAUDE.md)', () => { assert.match(version, /^\d+\.\d+\.\d+$/); });
 test('internetsiz kullanım listesindeki her dosya var, sayfa ve liste aynı dosyaları ister', () => {
   const sw = read('sw.js'), page = read('index.html'), list = [...sw.match(/const SHELL = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const f of list) assert.ok(fs.existsSync(at(f === './' ? 'index.html' : f.split('?')[0])), f);

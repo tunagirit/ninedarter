@@ -31,10 +31,25 @@ fn shown(version: &str) -> String {
     }
 }
 
+/// The numbers started again at 0.1.0 after 1.3.4, so 0.x.y is newer than 1.x.y.
+fn era(major: u64, minor: u64) -> bool {
+    major == 0 && minor > 0
+}
+
 /// Asks the project's latest release for a newer version. Returns its number.
 #[tauri::command]
 async fn update_check(app: AppHandle, found: State<'_, Found>) -> Result<Option<String>, String> {
-    let u = app.updater().map_err(text)?.check().await.map_err(text)?;
+    let u = app
+        .updater_builder()
+        .version_comparator(|now, new| {
+            let (a, b) = (era(new.version.major, new.version.minor), era(now.major, now.minor));
+            a > b || a == b && new.version > now
+        })
+        .build()
+        .map_err(text)?
+        .check()
+        .await
+        .map_err(text)?;
     let version = u.as_ref().map(|u| shown(&u.version));
     *found.0.lock().unwrap() = u;
     Ok(version)

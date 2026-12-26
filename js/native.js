@@ -20,11 +20,11 @@ export function deskFile(ua = navigator.userAgent, touch = navigator.maxTouchPoi
   return /linux/i.test(ua) ? FILES + 'ninedarter-linux.AppImage' : null;
 }
 
-/** 1.2.5 < 1.2.5a < 1.2.6 */
+/** 1.2.5 < 1.2.5a < 1.2.6 < 0.1.0 < 0.1.1: the numbers started again at 0.1.0 after 1.3.4 */
 export function newer(a, b) {
-  const p = (v) => { const m = /^v?(\d+)\.(\d+)\.(\d+)([a-z]?)$/.exec(String(v).trim()); return m && [+m[1], +m[2], +m[3], m[4] ? m[4].charCodeAt(0) : 0]; };
+  const p = (v) => { const m = /^v?(\d+)\.(\d+)\.(\d+)([a-z]?)$/.exec(String(v).trim()); return m && [+(+m[1] === 0 && +m[2] > 0), +m[1], +m[2], +m[3], m[4] ? m[4].charCodeAt(0) : 0]; };
   const x = p(a), y = p(b); if (!x || !y) return false;
-  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  for (let i = 0; i < 5; i++) if (x[i] !== y[i]) return x[i] > y[i];
   return false;
 }
 /** The newest release as { version, url, sha, size } when it is newer than this app, else null. Throws when offline. */

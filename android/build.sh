@@ -9,6 +9,7 @@ V=${VERSION:-$(sed -n 's/^version = "\([^"]*\)".*/\1/p' app/web/Cargo.toml | hea
 [[ $V =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)([a-z]?)$ ]] || { echo "bad version $V"; exit 1; }
 L=0; [ -z "${BASH_REMATCH[4]}" ] || L=$(( $(printf '%d' "'${BASH_REMATCH[4]}") - 96 ))
 CODE=$(( ((BASH_REMATCH[1] * 100 + BASH_REMATCH[2]) * 100 + BASH_REMATCH[3]) * 30 + L ))
+[ "${BASH_REMATCH[1]}" -gt 0 ] || CODE=$((CODE + 600000)) # the numbers started again at 0.1.0 after 1.3.4, but Android never installs a smaller code
 cp -r android "$W/a"; mkdir -p "$W/assets" "$W/gen" "$W/cls"
 node desktop/web.mjs "$W/assets/www"
 mkdir -p "$W/a/res/drawable-nodpi"; cp icons/maskable-v3-512.png "$W/a/res/drawable-nodpi/icon.png"

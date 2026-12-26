@@ -57,18 +57,18 @@ check('turning keeps the match', (await ev('return location.hash')) === '#/game'
 const apk = fs.readFileSync('srv/ninedarter.apk'), sha = createHash('sha256').update(apk).digest('hex');
 const rel = (v, s) => `window.fetch0||=window.fetch;window.fetch=(u,o)=>String(u).includes('releases/latest')?Promise.resolve(new Response(JSON.stringify({tag_name:'v${v}',assets:[{name:'ninedarter.apk',size:${apk.length},digest:'sha256:${s}',browser_download_url:'http://10.0.2.2:8000/ninedarter.apk'}]}))):fetch0(u,o);location.hash='#/';await new Promise(r=>setTimeout(r,600));location.hash='#/settings';await new Promise(r=>setTimeout(r,1500));${card}`;
 let c = await ev(rel(process.env.WANT, sha)); c = await until(async () => { const x = await ev(card); return /en güncel|newest/.test(x) && x; }) || await ev(card); check('nothing newer', /en güncel|newest/.test(c), c); shot('5-latest');
-c = await ev(rel('9.0.0', 'a'.repeat(64))); c = await until(async () => { const x = await ev(card); return /9\.0\.0/.test(x) && x; }) || await ev(card); check('newer version is shown', /9\.0\.0/.test(c), c); shot('6-new');
+c = await ev(rel('0.99.0', 'a'.repeat(64))); c = await until(async () => { const x = await ev(card); return /0\.99\.0/.test(x) && x; }) || await ev(card); check('newer version is shown', /0\.99\.0/.test(c), c); shot('6-new');
 await ev(press(/Güncelle/.test(c) ? 'Güncelle' : 'Update')); await wait(4000); c = await ev(card); check('a changed file is refused', /yüklenemedi|did not work/.test(c), c);
-await ev(rel('9.0.0', sha)); await until(async () => /9\.0\.0/.test(await ev(card))); const go = () => ev(`const b=document.querySelector('.install-card button');b.click();return 1`);
+await ev(rel('0.99.0', sha)); await until(async () => /0\.99\.0/.test(await ev(card))); const go = () => ev(`const b=document.querySelector('.install-card button');b.click();return 1`);
 await go(); check('asks to allow installing', await until(() => /settings/i.test(front()), 15), front()); await wait(1500); shot('7-allow'); sh('input keyevent 4');
 await wait(2500); c = await ev(card); check('not allowed: nothing happens', /kurulmadı|not installed/.test(c), c);
 sh(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`); await wait(1000); start(); await wait(1500);
 await until(async () => { try { return await ev('return 1'); } catch { return 0; } }, 3).then(async (v) => { if (!v) { ev = await page(); await wait(6000); } });
-await ev(rel('9.0.0', sha)); await until(async () => /9\.0\.0/.test(await ev(card))); await go(); await until(() => /install/i.test(front()), 20); await wait(1500); shot('8-install');
+await ev(rel('0.99.0', sha)); await until(async () => /0\.99\.0/.test(await ev(card))); await go(); await until(() => /install/i.test(front()), 20); await wait(1500); shot('8-install');
 check('Android asks to update', await until(() => tapText(/^(update|güncelle|install)$/i), 15));
-check('updated itself', await until(() => version() === '9.0.0', 60), version());
+check('updated itself', await until(() => version() === '0.99.0', 60), version());
 await wait(2000); start(); ev = await page(); await wait(8000); shot('9-updated');
-check('new version runs, data kept', (await ev(`return NDApp.version()+localStorage.getItem('test-keep')+!!JSON.parse(localStorage['ninedarter:v1']).active`)) === '9.0.0yestrue');
+check('new version runs, data kept', (await ev(`return NDApp.version()+localStorage.getItem('test-keep')+!!JSON.parse(localStorage['ninedarter:v1']).active`)) === '0.99.0yestrue');
 
 // without internet
 sh('svc wifi disable'); sh('svc data disable'); sh(`am force-stop ${PKG}`); await wait(2000); start(); ev = await page(); await wait(9000); shot('10-offline');

@@ -1,6 +1,6 @@
 [package]
 name = "ninedarter"
-version = "1.3.3-a" # shown as 1.3.3a: Cargo wants a dash before a letter
+version = "1.3.4"
 edition = "2021"
 publish = false
 description = "ninedarter: the screens (Yew) and everything that talks to the browser"

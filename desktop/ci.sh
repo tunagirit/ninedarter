@@ -10,11 +10,11 @@ rustup update stable --no-self-update >/dev/null; rustup default stable; rustc -
 bash desktop/build.sh out
 cp desktop/Cargo.lock out/Cargo.lock.txt
 node desktop/sign.mjs key test.key > test.pub
-# the smallest step there is: from 1.3.3 to 1.3.3a
+# over the new start of the numbers: 0.99.0 has to be newer than 1.3.4
 B=$(sed -n 's/^version = "\([0-9.]*\).*/\1/p' app/web/Cargo.toml | head -1)
 TEST=$(cat test.pub) VERSION=$B bash desktop/build.sh t/old
-TEST=$(cat test.pub) VERSION=${B}a bash desktop/build.sh t/new
-node desktop/sign.mjs manifest test.key "${B}a" http://127.0.0.1:8123/ t/new
+TEST=$(cat test.pub) VERSION=0.99.0 bash desktop/build.sh t/new
+node desktop/sign.mjs manifest test.key 0.99.0 http://127.0.0.1:8123/ t/new
 if [ "$(uname -s)" = Linux ]; then
   printf '#!/bin/sh\nexec sudo "$@"\n' > pk; sudo install -m755 pk /usr/local/bin/pkexec # nobody is there to type a password
   R=0; xvfb-run -a -s "-screen 0 1280x900x24" node desktop/test/run.mjs appimage || R=1

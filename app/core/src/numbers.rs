@@ -87,9 +87,9 @@ pub fn aggregate_x01(matches: &J, pid: &str) -> X01Sum {
     a
 }
 
-/// 1.2.5 < 1.2.5a < 1.2.6 (js/native.js)
+/// 1.2.5 < 1.2.5a < 1.2.6 < 0.1.0 < 0.1.1: the numbers started again at 0.1.0 after 1.3.4 (js/native.js)
 pub fn newer(a: &str, b: &str) -> bool {
-    fn parse(v: &str) -> Option<(u64, u64, u64, u32)> {
+    fn parse(v: &str) -> Option<(bool, u64, u64, u64, u32)> {
         let v = v.trim();
         let v = v.strip_prefix('v').unwrap_or(v);
         let (v, letter) = match v.char_indices().last()? {
@@ -97,7 +97,8 @@ pub fn newer(a: &str, b: &str) -> bool {
             _ => (v, 0),
         };
         let mut p = v.split('.').map(|x| x.bytes().all(|b| b.is_ascii_digit()).then(|| x.parse().ok())?);
-        let r = (p.next()??, p.next()??, p.next()??, letter);
+        let (a, b, c) = (p.next()??, p.next()??, p.next()??);
+        let r = (a == 0 && b > 0, a, b, c, letter);
         p.next().is_none().then_some(r)
     }
     matches!((parse(a), parse(b)), (Some(x), Some(y)) if x > y)
