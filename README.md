@@ -64,6 +64,8 @@
 ### 🤖 Android app
 **[Download the APK](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 5 or newer; on Android 5 to 9 keep *Android System WebView* and *Chrome* up to date in the Play Store). Android asks once to allow installing from your browser. New versions install from inside the app: *Settings → App update*.
 
+Phone with Android 1.1 to 4.4? There is a separate offline app for it: [ninedarter-legacy](https://github.com/tunagirit/ninedarter-legacy/releases/latest).
+
 ### 💻 Windows, macOS and Linux app
 | System | Download |
 |---|---|
@@ -107,6 +109,8 @@ The app is not signed with a paid Microsoft or Apple certificate, so the first s
 
 ### 🤖 Android uygulaması
 **[APK'yı indir](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 5 ve üstü; Android 5-9'da Play Store'dan *Android System WebView* ve *Chrome* güncel olmalı). Android, tarayıcından yükleme için bir kez izin ister. Yeni sürümler uygulamanın içinden kurulur: *Ayarlar → Uygulama güncellemesi*.
+
+Telefonun Android 1.1 – 4.4 mü? Onun için ayrı, internetsiz bir uygulama var: [ninedarter-legacy](https://github.com/tunagirit/ninedarter-legacy/releases/latest).
 
 ### 💻 Windows, macOS ve Linux uygulaması
 | Sistem | İndir |
