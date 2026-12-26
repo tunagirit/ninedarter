@@ -28,6 +28,14 @@ fn heading(k: &str) -> Html {
 
 /// In the Android and desktop apps: look for a newer version, load it and install it.
 fn update_card() -> Html {
+    if native::by_launcher() {
+        return html! {
+            <div class="card primary row install-card">
+                {icon_s("system_update", 32)}
+                <div class="grow"><div class="title-m">{t("upd.title")}</div><div class="body-s">{format!("v{} · {}", native::app_version().unwrap_or_default(), t("upd.launcher"))}</div></div>
+            </div>
+        };
+    }
     view("update", |c: Cx| {
         let (at, found, pct) = (c.sig("idle".to_string()), c.sig(None::<native::Update>), c.sig(0));
         let check = move |quiet: bool| {
