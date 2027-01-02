@@ -14,8 +14,8 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="preload" href="fonts/icons.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/roboto-flex-latin.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="modulepreload" href="ninedarter.js?v=74e07b070d" />
-  <link rel="preload" href="ninedarter_bg.wasm?v=74e07b070d" as="fetch" type="application/wasm" crossorigin />
+  <link rel="modulepreload" href="ninedarter.js?v=ee879b32e6" />
+  <link rel="preload" href="ninedarter_bg.wasm?v=ee879b32e6" as="fetch" type="application/wasm" crossorigin />
   <link rel="stylesheet" href="fonts/fonts.css" />
   <link rel="stylesheet" href="css/app.css" />
   <script>
@@ -23,7 +23,7 @@
     // address hands them over in the part of the link after #, which never reaches a server. window.ndWait holds the start of the app.
     // The sign-in is not handed over (a link stays in the browser's history): the player signs in once more.
     (function () {
-      var SEND = false; // true: the old address sends its visitors to the new one
+      var SEND = true; // true: the old address sends its visitors to the new one
       var OLD = 'https://tunagirit.github.io', NEW = 'https://ninedarter.renstek.com/', KEY = 'ninedarter:v1', DONE = 'ninedarter:moved', MARK = '#nd-move=', MOST = 900000;
       function pack(text) { // '1' + deflated or '0' + plain, as base64 that fits a link
         var bytes = new TextEncoder().encode(text), zip = typeof CompressionStream === 'function';
@@ -176,7 +176,7 @@
     })();
   </script>
   <noscript>ninedarter JavaScript gerektirir / requires JavaScript.</noscript>
-  <script type="module">import start, { camera_check } from './ninedarter.js?v=74e07b070d'; Promise.resolve(window.ndWait).then(() => start({ module_or_path: './ninedarter_bg.wasm?v=74e07b070d' })).then(() => { window.ndCameraCheck = camera_check; });</script>
+  <script type="module">import start, { camera_check } from './ninedarter.js?v=ee879b32e6'; Promise.resolve(window.ndWait).then(() => start({ module_or_path: './ninedarter_bg.wasm?v=ee879b32e6' })).then(() => { window.ndCameraCheck = camera_check; });</script>
   <script>
     // Safety net: if a file failed to load (e.g. a temporary server error) show a reload button instead of a blank page;
     // on a phone with an old web engine say what to update.

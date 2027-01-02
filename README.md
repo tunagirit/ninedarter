@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://tunagirit.github.io/ninedarter/"><img src="https://img.shields.io/badge/▶_Open_the_app-E8590C?style=for-the-badge" alt="▶ Open the app"></a>
+  <a href="https://ninedarter.renstek.com/"><img src="https://img.shields.io/badge/▶_Open_the_app-E8590C?style=for-the-badge" alt="▶ Open the app"></a>
   &nbsp;
   <a href="https://github.com/tunagirit/ninedarter/releases/latest"><img src="https://img.shields.io/badge/⬇_Download-111827?style=for-the-badge" alt="⬇ Download"></a>
 </p>
@@ -61,7 +61,7 @@
 | 📴 **Offline** | Install it as an app; it works without internet and without an account. |
 
 ### ▶️ Open the app
-**https://tunagirit.github.io/ninedarter/**
+**https://ninedarter.renstek.com/**
 
 ### 🤖 Android app
 **[Download the APK](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 5 or newer; on Android 5 to 9 keep *Android System WebView* and *Chrome* up to date in the Play Store). Android asks once to allow installing from your browser. New versions install from inside the app: *Settings → App update*.
@@ -107,7 +107,7 @@ The app is not signed with a paid Microsoft or Apple certificate, so the first s
 | 📴 **İnternetsiz** | Uygulama olarak yükle; internet ve hesap olmadan da çalışır. |
 
 ### ▶️ Uygulamayı aç
-**https://tunagirit.github.io/ninedarter/**
+**https://ninedarter.renstek.com/**
 
 ### 🤖 Android uygulaması
 **[APK'yı indir](https://github.com/tunagirit/ninedarter/releases/latest/download/ninedarter.apk)** (Android 5 ve üstü; Android 5-9'da Play Store'dan *Android System WebView* ve *Chrome* güncel olmalı). Android, tarayıcından yükleme için bir kez izin ister. Yeni sürümler uygulamanın içinden kurulur: *Ayarlar → Uygulama güncellemesi*.

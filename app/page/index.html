@@ -21,7 +21,7 @@
     // address hands them over in the part of the link after #, which never reaches a server. window.ndWait holds the start of the app.
     // The sign-in is not handed over (a link stays in the browser's history): the player signs in once more.
     (function () {
-      var SEND = false; // true: the old address sends its visitors to the new one
+      var SEND = true; // true: the old address sends its visitors to the new one
       var OLD = 'https://tunagirit.github.io', NEW = 'https://ninedarter.renstek.com/', KEY = 'ninedarter:v1', DONE = 'ninedarter:moved', MARK = '#nd-move=', MOST = 900000;
       function pack(text) { // '1' + deflated or '0' + plain, as base64 that fits a link
         var bytes = new TextEncoder().encode(text), zip = typeof CompressionStream === 'function';

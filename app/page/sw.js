@@ -1,5 +1,5 @@
 // ninedarter service worker — network-first app shell (always revalidated), offline fallback, runtime cache for flags.
-const VERSION = 'nd-v0.27.0';
+const VERSION = 'nd-v0.28.0';
 const FLAGS = 'nd-flags';
 const CALLER = 'nd-caller'; // the recorded caller: kept over versions, a new recording has a new ?v=
 const SHELL = [

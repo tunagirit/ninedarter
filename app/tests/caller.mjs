@@ -12,7 +12,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 let missing = new Set(), slow = 0, slowWorker = 0;
 const srv = createServer(async (q, r) => { const p = new URL(q.url, 'http://x').pathname, f = p.slice(BASE.length); if (missing.has(f)) { r.writeHead(404); return r.end(); } if (slowWorker && f === 'sw.js') await new Promise((ok) => setTimeout(ok, slowWorker)); if (slow && f.startsWith('caller/')) await new Promise((ok) => setTimeout(ok, slow)); try { const b = await readFile(join(dist, f || 'index.html')); r.writeHead(200, { 'content-type': TYPES[extname(f || 'index.html')] || 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); } });
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
-const url = `http://127.0.0.1:${srv.address().port}${BASE}`, browser = await chromium.launch({ args: ['--no-proxy-server'] }), say = (t) => console.log('✓', t);
+const url = `http://127.0.0.1:${srv.address().port}${BASE}`, browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--no-proxy-server'] }), say = (t) => console.log('✓', t);
 const player = (i) => ({ id: 't' + i, name: ['Ada', 'Deniz'][i], hue: i * 40, shape: 'cookie', kind: 'offline' });
 async function open(settings = {}, o = {}, start = 501, rules = {}) {
   const c = await browser.newContext({ locale: 'en-GB', serviceWorkers: 'block', viewport: { width: 420, height: 900 }, ...o });
