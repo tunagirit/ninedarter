@@ -30,7 +30,7 @@ let page = read('app/page/index.html');
 page = swap(page, '  <link rel="stylesheet" href="fonts/fonts.css" />\n', `  <link rel="modulepreload" href="${glue}" />
   <link rel="preload" href="${wasm}" as="fetch" type="application/wasm" crossorigin />
   <link rel="stylesheet" href="fonts/fonts.css" />\n`);
-page = swap(page, '<script type="module" src="js/main.js"></script>', `<script type="module">import start, { camera_check } from './${glue}'; start({ module_or_path: './${wasm}' }).then(() => { window.ndCameraCheck = camera_check; });</script>`);
+page = swap(page, '<script type="module" src="js/main.js"></script>', `<script type="module">import start, { camera_check } from './${glue}'; Promise.resolve(window.ndWait).then(() => start({ module_or_path: './${wasm}' })).then(() => { window.ndCameraCheck = camera_check; });</script>`);
 writeFileSync(join(dist, 'index.html'), page);
 
 const shell = ['./', './index.html', './manifest.webmanifest', './css/app.css', './css/old.js', './fonts/fonts.css', './fonts/icons.woff2', './fonts/roboto-flex-latin.woff2', './fonts/roboto-flex-latin-ext.woff2',
